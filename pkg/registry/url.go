@@ -3,10 +3,12 @@ package registry
 
 import (
 	"errors"
+	"fmt"
 	"net"
 	"net/netip"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -55,6 +57,20 @@ func NormalizeURL(rawURL string) (string, error) {
 		return "", errors.New("registry URL has an invalid port")
 	}
 	return parsed.Scheme + "://" + net.JoinHostPort(host, strconv.FormatUint(number, 10)), nil
+}
+
+// Check returns nil if a scan may contact the registry rawURL. The allowed URLs
+// must be in the form of NormalizeURL. A URL that is more than scheme, host and
+// port is an error even with allowAny. The errors hold no credentials.
+func Check(rawURL string, allowedURLs []string, allowAny bool) error {
+	normalized, err := NormalizeURL(rawURL)
+	if err != nil {
+		return err
+	}
+	if !allowAny && !slices.Contains(allowedURLs, normalized) {
+		return fmt.Errorf("registry %s is not in SCANNER_REGISTRY_ALLOWED_URLS", normalized)
+	}
+	return nil
 }
 
 func normalizeHost(parsed *url.URL) (string, error) {

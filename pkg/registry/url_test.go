@@ -55,3 +55,31 @@ func TestNormalizeURL_Errors(t *testing.T) {
 		})
 	}
 }
+
+func TestCheck(t *testing.T) {
+	allowed := []string{"https://core.harbor.domain:443"}
+	tests := map[string]struct {
+		rawURL   string
+		allowed  []string
+		allowAny bool
+		expected string
+	}{
+		"allowed":                    {"https://Core.harbor.domain/", allowed, false, ""},
+		"other host":                 {"https://attacker.example.com", allowed, false, "registry https://attacker.example.com:443 is not in SCANNER_REGISTRY_ALLOWED_URLS"},
+		"other scheme":               {"http://core.harbor.domain", allowed, false, "is not in SCANNER_REGISTRY_ALLOWED_URLS"},
+		"empty list":                 {"https://core.harbor.domain", nil, false, "is not in SCANNER_REGISTRY_ALLOWED_URLS"},
+		"any":                        {"https://attacker.example.com", nil, true, ""},
+		"any, but not with userinfo": {"https://robot:s3cret@core.harbor.domain", nil, true, "must not contain credentials"},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			err := Check(tt.rawURL, tt.allowed, tt.allowAny)
+			if tt.expected == "" {
+				require.NoError(t, err)
+				return
+			}
+			require.ErrorContains(t, err, tt.expected)
+			assert.NotContains(t, err.Error(), "s3cret")
+		})
+	}
+}
