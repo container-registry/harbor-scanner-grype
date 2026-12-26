@@ -19,9 +19,9 @@ const HeaderAPIKey = "X-ScannerAdapter-API-Key"
 const insecureWarningInterval = time.Hour
 
 // RequireAPIKey wraps next so that it only sees requests with the API key of
-// config. Every other request gets a 401. When authentication is disabled in
-// config, it returns next.
-func RequireAPIKey(config etc.APIAuth, next http.Handler) (http.Handler, error) {
+// config. Every other request gets a 401 and is recorded in refusals. When
+// authentication is disabled in config, it returns next.
+func RequireAPIKey(config etc.APIAuth, refusals *RefusalLog, next http.Handler) (http.Handler, error) {
 	// An empty key would match a request without a key.
 	if (config.APIKey == "") != config.InsecureDisabled {
 		return nil, errors.New("API authentication needs either an API key or SCANNER_API_AUTH_INSECURE_DISABLED")
@@ -41,6 +41,7 @@ func RequireAPIKey(config etc.APIAuth, next http.Handler) (http.Handler, error) 
 				return
 			}
 		}
+		refusals.Record(req, RefusalAPIKey)
 		new(BaseHandler).WriteJSONError(res, harbor.Error{
 			HTTPCode: http.StatusUnauthorized,
 			Message:  "missing or invalid " + HeaderAPIKey + " header",

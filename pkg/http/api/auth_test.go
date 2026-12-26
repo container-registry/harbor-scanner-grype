@@ -70,7 +70,7 @@ func TestRequireAPIKey(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			logs := captureLogs(t)
 			called := false
-			handler, err := RequireAPIKey(etc.APIAuth{APIKey: testAPIKey}, http.HandlerFunc(func(res http.ResponseWriter, _ *http.Request) {
+			handler, err := RequireAPIKey(etc.APIAuth{APIKey: testAPIKey}, NewRefusalLog(), http.HandlerFunc(func(res http.ResponseWriter, _ *http.Request) {
 				called = true
 				res.WriteHeader(http.StatusNoContent)
 			}))
@@ -99,7 +99,7 @@ func TestRequireAPIKey(t *testing.T) {
 }
 
 func TestRequireAPIKey_Disabled(t *testing.T) {
-	handler, err := RequireAPIKey(etc.APIAuth{InsecureDisabled: true}, http.NotFoundHandler())
+	handler, err := RequireAPIKey(etc.APIAuth{InsecureDisabled: true}, NewRefusalLog(), http.NotFoundHandler())
 	require.NoError(t, err)
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/", nil))
@@ -112,7 +112,7 @@ func TestRequireAPIKey_RejectsConfig(t *testing.T) {
 		"key and disabled":        {APIKey: testAPIKey, InsecureDisabled: true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := RequireAPIKey(config, http.NotFoundHandler())
+			_, err := RequireAPIKey(config, NewRefusalLog(), http.NotFoundHandler())
 			require.ErrorContains(t, err, "either an API key or SCANNER_API_AUTH_INSECURE_DISABLED")
 		})
 	}
