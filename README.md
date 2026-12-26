@@ -4,9 +4,9 @@ Harbor Scanner Adapter for Grype
 
 ## Status
 
-The adapter is not released and cannot scan an image yet. This repository has its HTTP API, its scan queue and its
-configuration, but the program does not start them, so there is nothing to install. The configuration below
-describes the code as it is now and can change before the first release.
+The adapter is not released and cannot scan an image yet. This repository has its HTTP API, its scan queue, its scan
+runner and its configuration, but the program does not start them, so there is nothing to install. The configuration
+below describes the code as it is now and can change before the first release.
 
 ## Configuration
 
@@ -71,12 +71,19 @@ The user that runs the adapter must be able to read both files, and nobody else 
 | `SCANNER_REDIS_POOL_CONNECTION_TIMEOUT` | `1s` | Time limit for opening a connection. |
 | `SCANNER_REDIS_POOL_READ_TIMEOUT` | `1s` | Time limit for reading a reply. |
 | `SCANNER_REDIS_POOL_WRITE_TIMEOUT` | `1s` | Time limit for sending a command. |
-| `SCANNER_GRYPE_TIMEOUT` | `5m` | Time limit for a scan, more than zero and at most `24h`. For now it only sets the default of `SCANNER_STORE_REDIS_SCAN_JOB_TTL`. |
-| `SCANNER_GRYPE_CACHE_DIR` | `/home/scanner/.cache/grype` | Not used yet. Directory for the vulnerability database. |
-| `SCANNER_GRYPE_REPORTS_DIR` | `/home/scanner/.cache/reports` | Not used yet. Directory for the files of running scans. |
-| `SCANNER_GRYPE_INSECURE` | `false` | Not used yet. Turns off the verification of the TLS certificate of the registry. |
-| `SCANNER_GRYPE_OFFLINE` | `false` | Not used yet. Stops all updates of the vulnerability database. |
-| `SCANNER_GRYPE_DEBUG_MODE` | `true` with log level `debug`, else `false` | Not used yet. Debug output of Grype. |
+| `SCANNER_GRYPE_TIMEOUT` | `5m` | Time limit for a scan, more than zero and at most `24h`. It covers the pull of the image and all reports of the scan. A scan that takes longer fails. |
+| `SCANNER_GRYPE_BINARY` | `grype` | The Grype program, as a path or as a name to look up in `PATH`. |
+| `SCANNER_SYFT_BINARY` | `syft` | The Syft program, as a path or as a name to look up in `PATH`. |
+| `SCANNER_GRYPE_CACHE_DIR` | `/home/scanner/.cache/grype` | Directory for the vulnerability database, which needs about 4 GB, and room for a second copy during an update. |
+| `SCANNER_GRYPE_REPORTS_DIR` | `/home/scanner/.cache/reports` | Directory for the files of running scans. Each scan needs about the unpacked size of the image. Two adapters must not share it, because an adapter deletes old scan directories in it at start. |
+| `SCANNER_GRYPE_INSECURE` | `false` | Turns off the verification of the TLS certificate of the registry. |
+| `SCANNER_GRYPE_OFFLINE` | `false` | Stops all updates of the vulnerability database. Somebody else must then keep the database in the cache directory current. |
+| `SCANNER_GRYPE_DB_MAX_AGE` | `120h` | Largest age of the vulnerability database, more than zero. With an older one, or without one, vulnerability scans fail. |
+| `SCANNER_GRYPE_DB_UPDATE_INTERVAL` | `2h` | Time between two checks for a newer vulnerability database, at least `1m`. An update waits for the running scans, and new scans wait for the update. |
+| `SCANNER_GRYPE_DEBUG_MODE` | `true` with log level `debug`, else `false` | Logs the debug output of Syft and Grype, without the registry credentials. |
+
+Syft and Grype do not get the environment of the adapter. The exceptions are `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY`,
+also in lower case, and `SSL_CERT_FILE` and `SSL_CERT_DIR`, which name the CA certificates to trust.
 
 ### Redis
 
@@ -113,6 +120,25 @@ requests that were left out.
 
 The address is the one of the network connection. The adapter ignores `X-Forwarded-For` on purpose, because a caller
 can put anything in it. Behind a proxy, all callers therefore count as one source.
+
+## What a scan reports
+
+Syft reads the packages of the image, and Grype looks them up in its vulnerability database. The report covers
+packages of the operating system and of programming languages. Vulnerabilities without a fix are in it too.
+
+A vulnerability has its CVE id if there is one, because the CVE allowlists of Harbor work on that id. The id of the
+original advisory, such as a GHSA, is then in the vendor attributes, and its URL is in the links. An advisory without a
+CVE is reported under its own id.
+
+An advisory of a Linux distribution can cover several CVEs. The report has one item for each of them, so that each one
+can be found and allowlisted by its id. The total can therefore be higher than the number of matches that Grype itself
+prints for the same image, for example with Oracle Linux and Amazon Linux.
+
+A scan fails with a reason, and does not show an image without vulnerabilities, in these cases:
+
+- The image has packages of an operating system that is not recognized, or of a release for which the database has no
+  data. An example is openSUSE Leap 15.6. An SBOM can still be made for such an image.
+- The artifact is not a container image, for example a Helm chart or a signature.
 
 ## Development
 
