@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"os"
+	"regexp"
 	"time"
 )
 
@@ -15,6 +16,11 @@ const (
 	databaseTimeout       = 15 * time.Minute
 	databaseRetryInterval = 5 * time.Minute
 )
+
+// onlyTooOld matches the error of Grype for a database whose only fault is its
+// age. Grype puts each further fault on its own line. If the text changes, an old
+// database counts as damaged, which also makes the adapter not ready.
+var onlyTooOld = regexp.MustCompile(`^the vulnerability database was built .* \(max allowed age is .*\)$`)
 
 // DatabaseBuiltAt returns the build time of the vulnerability database, or false
 // if there is none or it is damaged. The database can be too old. This starts no
@@ -129,10 +135,10 @@ func (r *Runner) checkDatabase(ctx context.Context, w *workspace) error {
 	if err != nil {
 		return err
 	}
-	// Grype also tells the build time of a damaged database. Only one that is too
-	// old may keep it, because the readiness check compares the age itself.
+	// Grype also tells the build time of a damaged database. Only one that is just
+	// too old may keep it, because the readiness check compares the age itself.
 	usable := status.Valid && runErr == nil
-	if status.Built.IsZero() || !usable && time.Since(status.Built) <= r.config.DBMaxAge {
+	if status.Built.IsZero() || !usable && !onlyTooOld.MatchString(status.Error) {
 		r.databaseBuiltAt.Store(nil)
 	} else {
 		r.databaseBuiltAt.Store(&status.Built)

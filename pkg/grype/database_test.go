@@ -22,6 +22,8 @@ const (
 	validStatus   = `{"schemaVersion": "v6.1.11", "built": "2026-12-25T06:20:05Z", "path": "/db/6/vulnerability.db", "valid": true}`
 	missingStatus = `{"schemaVersion": "", "path": "/db/6/vulnerability.db", "valid": false, "error": "database does not exist"}`
 	oldStatus     = `{"built": "2026-12-25T06:20:05Z", "valid": false, "error": "the vulnerability database was built 18 hours ago (max allowed age is 1 hour)"}`
+	// Grype puts each reason on its own line.
+	damagedOldStatus = `{"built": "2025-12-25T06:20:05Z", "valid": false, "error": "the vulnerability database was built 1 year ago (max allowed age is 5 days)\nbad db checksum (/db/6/vulnerability.db): \"xxh64:1\" vs \"xxh64:2\""}`
 )
 
 var testBuiltAt = time.Date(2026, 12, 25, 6, 20, 5, 0, time.UTC)
@@ -232,6 +234,7 @@ func TestUpdateDatabase_DamagedDatabase(t *testing.T) {
 		"no update":        {statusRun(t, damaged, 1), checkRun(t, "false")},
 		"failed update":    {statusRun(t, missingStatus, 1), checkRun(t, "true"), {Args: "db update", ExitCode: 1}},
 		"failed with data": {statusRun(t, fmt.Sprintf(`{"built": %q, "valid": true}`, builtAt), 1), {Args: "db check", Stderr: noHost, ExitCode: 1}},
+		"damaged and old":  {statusRun(t, damagedOldStatus, 1), checkRun(t, "false")},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := newTestRunner(t, runs...)
