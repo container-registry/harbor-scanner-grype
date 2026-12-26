@@ -76,6 +76,7 @@ func (w *workspace) environ(variables ...string) []string {
 			env = append(env, name+"="+value)
 		}
 	}
+	env = append(env, w.variables...)
 	return append(env, variables...)
 }
 

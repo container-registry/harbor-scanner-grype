@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/container-registry/harbor-scanner-grype/pkg/etc"
+	"github.com/container-registry/harbor-scanner-grype/pkg/harbor"
 )
 
 // Runner scans images with Syft and Grype.
@@ -18,6 +19,8 @@ type Runner struct {
 	// databaseLock is held for reading by scans and for writing by an update.
 	databaseLock    sync.RWMutex
 	databaseBuiltAt atomic.Pointer[time.Time]
+	scannerLock     sync.Mutex
+	scanner         harbor.Scanner
 }
 
 // NewRunner finds the two programs and deletes what a killed adapter has left in

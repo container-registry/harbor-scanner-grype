@@ -16,6 +16,8 @@ const workspacePrefix = "grype-scan-"
 // are killed.
 type workspace struct {
 	dir string
+	// variables are added to the environment of each child process.
+	variables []string
 }
 
 func newWorkspace(reportsDir string) (*workspace, error) {
