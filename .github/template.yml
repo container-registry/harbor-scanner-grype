@@ -1,0 +1,6 @@
+# Created from container-registry/oss-project-template.
+# Kept so it is possible to ask which repositories carry which version
+# of the template, and which still carry a defect fixed upstream.
+template_repository: container-registry/oss-project-template
+template_commit: 8e066547a10c01bc01e3c22fb04975304aff4eaa
+bootstrapped_for: container-registry/harbor-scanner-grype
