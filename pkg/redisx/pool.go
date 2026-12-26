@@ -32,7 +32,7 @@ var errMalformedURL = errors.New("invalid redis URL: malformed, or the credentia
 // The rediss and rediss+sentinel schemes use TLS. For a single server, a pool
 // setting in the query of the URL takes precedence over the one in config.
 func NewClient(config etc.RedisPool) (*redis.Client, error) {
-	configURL, err := url.Parse(config.URL)
+	configURL, err := url.Parse(string(config.URL))
 	if err != nil {
 		return nil, errMalformedURL
 	}
@@ -53,7 +53,7 @@ func NewClient(config etc.RedisPool) (*redis.Client, error) {
 
 func newInstanceClient(config etc.RedisPool) (*redis.Client, error) {
 	// Harbor spells this option idle_timeout_seconds, which go-redis rejects.
-	options, err := redis.ParseURL(strings.ReplaceAll(config.URL, "idle_timeout_seconds=", "idle_timeout="))
+	options, err := redis.ParseURL(strings.ReplaceAll(string(config.URL), "idle_timeout_seconds=", "idle_timeout="))
 	if err != nil {
 		return nil, fmt.Errorf("invalid redis URL: %w", err)
 	}

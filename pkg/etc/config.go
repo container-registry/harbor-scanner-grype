@@ -24,11 +24,13 @@ type BuildInfo struct {
 
 // Config is the complete adapter configuration.
 type Config struct {
-	API        API
-	Grype      Grype
-	RedisStore RedisStore
-	JobQueue   JobQueue
-	RedisPool  RedisPool
+	API             API
+	Registry        Registry
+	Grype           Grype
+	RedisStore      RedisStore
+	StoreEncryption StoreEncryption
+	JobQueue        JobQueue
+	RedisPool       RedisPool
 }
 
 // Grype configures how the adapter runs Grype.
@@ -53,6 +55,7 @@ type API struct {
 	WriteTimeout   time.Duration `env:"SCANNER_API_SERVER_WRITE_TIMEOUT" envDefault:"15s"`
 	IdleTimeout    time.Duration `env:"SCANNER_API_SERVER_IDLE_TIMEOUT" envDefault:"60s"`
 	MetricsEnabled bool          `env:"SCANNER_API_SERVER_METRICS_ENABLED" envDefault:"true"`
+	Auth           APIAuth
 }
 
 // IsTLSEnabled reports whether both the certificate and the key are set.
@@ -75,7 +78,7 @@ type JobQueue struct {
 
 // RedisPool configures the Redis connection pool.
 type RedisPool struct {
-	URL               string        `env:"SCANNER_REDIS_URL" envDefault:"redis://localhost:6379"`
+	URL               Secret        `env:"SCANNER_REDIS_URL" envDefault:"redis://localhost:6379"`
 	MaxActive         int           `env:"SCANNER_REDIS_POOL_MAX_ACTIVE" envDefault:"5"`
 	MaxIdle           int           `env:"SCANNER_REDIS_POOL_MAX_IDLE" envDefault:"5"`
 	IdleTimeout       time.Duration `env:"SCANNER_REDIS_POOL_IDLE_TIMEOUT" envDefault:"5m"`
@@ -126,6 +129,15 @@ func GetConfig() (Config, error) {
 		cfg.RedisStore.ScanJobTTL = deriveScanJobTTL(cfg.Grype.Timeout)
 	}
 
+	if err := cfg.API.Auth.load(); err != nil {
+		return cfg, err
+	}
+	if err := cfg.Registry.normalize(); err != nil {
+		return cfg, err
+	}
+	if err := cfg.StoreEncryption.load(); err != nil {
+		return cfg, err
+	}
 	return cfg, nil
 }
 

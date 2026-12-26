@@ -39,7 +39,7 @@ func TestNewClient_Options(t *testing.T) {
 		"rediss+sentinel://harbor:s3cret@one:26379,two:26379/mymaster/2",
 	} {
 		t.Run(rawURL, func(t *testing.T) {
-			config.URL = rawURL
+			config.URL = etc.Secret(rawURL)
 			options := newTestClient(t, config).Options()
 			assert.Equal(t, "harbor", options.Username)
 			assert.Equal(t, "s3cret", options.Password)
@@ -74,7 +74,7 @@ func TestNewClient_InvalidURL(t *testing.T) {
 		"redis+sentinel://one:26379/main/X":  `invalid redis sentinel URL: invalid database number: "X"`,
 		"redis+sentinel://one:26379/main/-1": `invalid redis sentinel URL: invalid database number: "-1"`,
 	} {
-		_, err := NewClient(etc.RedisPool{URL: rawURL})
+		_, err := NewClient(etc.RedisPool{URL: etc.Secret(rawURL)})
 		assert.EqualError(t, err, expected, rawURL)
 	}
 }
@@ -115,7 +115,7 @@ func TestCredentialsAreNotLogged(t *testing.T) {
 	backend.RequireUserAuth("harbor", "s3cret")
 	logs := captureLogs(t)
 
-	client := newTestClient(t, etc.RedisPool{URL: "redis://harbor:s3cret@" + backend.Addr()})
+	client := newTestClient(t, etc.RedisPool{URL: etc.Secret("redis://harbor:s3cret@" + backend.Addr())})
 	require.NoError(t, client.Ping(t.Context()).Err())
 	newTestClient(t, etc.RedisPool{URL: "redis+sentinel://harbor:s3cret@one:26379/mymaster"})
 
@@ -137,7 +137,7 @@ func TestCredentialsAreNotInErrors(t *testing.T) {
 		"harbor:s3cret@redis:6379",
 		":s3cret@redis:6379",
 	} {
-		_, err := NewClient(etc.RedisPool{URL: rawURL})
+		_, err := NewClient(etc.RedisPool{URL: etc.Secret(rawURL)})
 		require.Error(t, err, rawURL)
 		assert.NotContains(t, err.Error(), "s3cret")
 	}
@@ -146,7 +146,7 @@ func TestCredentialsAreNotInErrors(t *testing.T) {
 
 func TestCommandHonorsCallerDeadline(t *testing.T) {
 	backend := miniredis.RunT(t)
-	client := newTestClient(t, etc.RedisPool{URL: "redis://" + backend.Addr()})
+	client := newTestClient(t, etc.RedisPool{URL: etc.Secret("redis://" + backend.Addr())})
 	require.NoError(t, client.Ping(t.Context()).Err())
 
 	release := make(chan struct{})

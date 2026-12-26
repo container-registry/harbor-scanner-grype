@@ -18,7 +18,20 @@ func setEnvs(t *testing.T, vars envs) {
 	}
 }
 
-func defaultConfig() Config {
+// setRequired sets the variables that have no default, and returns the key files.
+func setRequired(t *testing.T) (apiKeyFile, encryptionKeyFile string) {
+	t.Helper()
+	apiKeyFile = writeFile(t, testAPIKey+"\n")
+	encryptionKeyFile = writeFile(t, testEncryptionKeyBase64+"\n")
+	setEnvs(t, envs{
+		"SCANNER_API_AUTH_API_KEY_FILE":     apiKeyFile,
+		"SCANNER_REGISTRY_ALLOWED_URLS":     "https://harbor.example.com",
+		"SCANNER_STORE_ENCRYPTION_KEY_FILE": encryptionKeyFile,
+	})
+	return apiKeyFile, encryptionKeyFile
+}
+
+func defaultConfig(apiKeyFile, encryptionKeyFile string) Config {
 	return Config{
 		API: API{
 			Addr:           ":8080",
@@ -26,7 +39,9 @@ func defaultConfig() Config {
 			WriteTimeout:   15 * time.Second,
 			IdleTimeout:    time.Minute,
 			MetricsEnabled: true,
+			Auth:           APIAuth{APIKey: testAPIKey, APIKeyFile: apiKeyFile},
 		},
+		Registry: Registry{AllowedURLs: []string{"https://harbor.example.com:443"}},
 		Grype: Grype{
 			Timeout:    5 * time.Minute,
 			CacheDir:   "/home/scanner/.cache/grype",
@@ -36,6 +51,7 @@ func defaultConfig() Config {
 			Namespace:  "harbor.scanner.grype:data-store",
 			ScanJobTTL: 10*time.Minute + 3*time.Second,
 		},
+		StoreEncryption: StoreEncryption{KeyFile: encryptionKeyFile, Key: testEncryptionKey},
 		JobQueue: JobQueue{
 			Namespace:         "harbor.scanner.grype:job-queue",
 			WorkerConcurrency: 1,
@@ -71,13 +87,15 @@ func TestLogLevel(t *testing.T) {
 }
 
 func TestGetConfig_Defaults(t *testing.T) {
+	apiKeyFile, encryptionKeyFile := setRequired(t)
 	cfg, err := GetConfig()
 	require.NoError(t, err)
-	assert.Equal(t, defaultConfig(), cfg)
+	assert.Equal(t, defaultConfig(apiKeyFile, encryptionKeyFile), cfg)
 	assert.False(t, cfg.API.IsTLSEnabled())
 }
 
 func TestGetConfig_OverridesEveryOption(t *testing.T) {
+	_, encryptionKeyFile := setRequired(t)
 	setEnvs(t, envs{
 		"SCANNER_API_SERVER_ADDR":            ":4200",
 		"SCANNER_API_SERVER_TLS_CERTIFICATE": "/certs/tls.crt",
@@ -87,6 +105,10 @@ func TestGetConfig_OverridesEveryOption(t *testing.T) {
 		"SCANNER_API_SERVER_WRITE_TIMEOUT":   "2m",
 		"SCANNER_API_SERVER_IDLE_TIMEOUT":    "3m10s",
 		"SCANNER_API_SERVER_METRICS_ENABLED": "false",
+
+		"SCANNER_API_AUTH_API_KEY":      testAPIKey,
+		"SCANNER_API_AUTH_API_KEY_FILE": "",
+		"SCANNER_REGISTRY_ALLOWED_URLS": "http://core:8080,https://harbor.example.com",
 
 		"SCANNER_GRYPE_TIMEOUT":     "15m30s",
 		"SCANNER_GRYPE_CACHE_DIR":   "/data/grype",
@@ -121,7 +143,9 @@ func TestGetConfig_OverridesEveryOption(t *testing.T) {
 			ReadTimeout:    time.Hour,
 			WriteTimeout:   2 * time.Minute,
 			IdleTimeout:    3*time.Minute + 10*time.Second,
+			Auth:           APIAuth{APIKey: testAPIKey},
 		},
+		Registry: Registry{AllowedURLs: []string{"http://core:8080", "https://harbor.example.com:443"}},
 		Grype: Grype{
 			Timeout:    15*time.Minute + 30*time.Second,
 			CacheDir:   "/data/grype",
@@ -130,8 +154,9 @@ func TestGetConfig_OverridesEveryOption(t *testing.T) {
 			Offline:    true,
 			DebugMode:  true,
 		},
-		RedisStore: RedisStore{Namespace: "store.ns", ScanJobTTL: 2*time.Hour + 45*time.Minute + 15*time.Second},
-		JobQueue:   JobQueue{Namespace: "job-queue.ns", WorkerConcurrency: 4},
+		RedisStore:      RedisStore{Namespace: "store.ns", ScanJobTTL: 2*time.Hour + 45*time.Minute + 15*time.Second},
+		StoreEncryption: StoreEncryption{KeyFile: encryptionKeyFile, Key: testEncryptionKey},
+		JobQueue:        JobQueue{Namespace: "job-queue.ns", WorkerConcurrency: 4},
 		RedisPool: RedisPool{
 			URL:               "redis://harbor-redis:6379",
 			MaxActive:         3,
@@ -160,6 +185,7 @@ func TestGetConfig_DerivedValues(t *testing.T) {
 	}
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
+			setRequired(t)
 			setEnvs(t, tc.envs)
 			cfg, err := GetConfig()
 			require.NoError(t, err)
@@ -182,6 +208,7 @@ func TestGetConfig_Errors(t *testing.T) {
 	}
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
+			setRequired(t)
 			t.Setenv(tc.key, tc.value)
 			_, err := GetConfig()
 			require.ErrorContains(t, err, tc.expected)
