@@ -4,9 +4,29 @@ Harbor Scanner Adapter for Grype
 
 ## Status
 
-The adapter is not released and cannot scan an image yet. This repository has its HTTP API, its scan queue, its scan
-runner and its configuration, but the program does not start them, so there is nothing to install. The configuration
-below describes the code as it is now and can change before the first release.
+The adapter is not released yet. The program serves the scanner API of Harbor and scans images, but there is no
+image with Syft and Grype in it, and the Helm chart does not have the settings of the adapter. The configuration below
+can change before the first release.
+
+## Running the adapter
+
+Build the program with `go build -o harbor-scanner-grype .`. It needs the `grype` and `syft` programs, a Redis server
+and the [required settings](#required-settings). It takes no arguments, except `-version`, which prints the version.
+
+If a setting is missing or wrong, the program logs the name of the variable and ends with exit code 1. It does the same
+if it cannot reach Redis or run Grype at start.
+
+| Path | Meaning |
+|------|---------|
+| `/probe/healthy` | 200 while the program runs. |
+| `/probe/ready` | 200 if Redis delivers scans and the vulnerability database is not too old, else 503. The reason is in the log. |
+
+The first start downloads the vulnerability database, and the adapter is not ready until that is done. With
+`SCANNER_GRYPE_OFFLINE=true` it becomes ready within a minute after a database is in the cache directory.
+
+On SIGTERM or SIGINT the adapter takes no more requests and waits up to 20 seconds for running scans. A scan that needs
+longer is canceled. It stays in the queue, and an adapter runs it again about a minute later. A second signal ends the
+program at once.
 
 ## Configuration
 

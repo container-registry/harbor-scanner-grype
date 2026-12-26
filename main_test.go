@@ -1,74 +1,64 @@
 package main
 
 import (
-	"context"
-	"net/http"
-	"net/http/httptest"
+	"os"
+	"os/exec"
 	"testing"
-	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
-func TestGreeting(t *testing.T) {
-	if got, want := greeting(), "Hello, World!"; got != want {
-		t.Errorf("greeting() = %q, want %q", got, want)
+const runMain = "TEST_RUN_MAIN"
+
+// The test binary is also the program, when this variable is set.
+func TestMain(m *testing.M) {
+	if os.Getenv(runMain) != "" {
+		main()
+		return
 	}
+	os.Exit(m.Run())
 }
 
-func TestVersionDefault(t *testing.T) {
+// program runs the program with only the given environment.
+func program(t *testing.T, env []string, args ...string) (output string, exitCode int) {
+	t.Helper()
+	executable, err := os.Executable()
+	require.NoError(t, err)
+	cmd := exec.CommandContext(t.Context(), executable, args...)
+	cmd.Env = append(env, runMain+"=1", "GOCOVERDIR="+t.TempDir())
+	content, err := cmd.CombinedOutput()
+	if err != nil {
+		require.IsType(t, &exec.ExitError{}, err)
+	}
+	return string(content), cmd.ProcessState.ExitCode()
+}
+
+func TestVersion(t *testing.T) {
 	// Guards the -ldflags contract: the variable must exist and be settable.
-	if version == "" {
-		t.Error("version must never be empty; it defaults to \"dev\"")
-	}
+	output, exitCode := program(t, nil, "-version")
+	assert.Equal(t, version+"\n", output)
+	assert.NotEmpty(t, version)
+	assert.Zero(t, exitCode)
 }
 
-func TestRoutes(t *testing.T) {
-	// The probe paths are the chart's livenessProbe.path and
-	// readinessProbe.path defaults; a rename here breaks a default install.
-	cases := []struct {
-		path   string
-		status int
-		body   string
+func TestConfigurationErrors(t *testing.T) {
+	apiKey := "SCANNER_API_AUTH_API_KEY=api-key-0123456789-0123456789-01"
+	registries := "SCANNER_REGISTRY_ALLOWED_URLS=https://harbor.example.com"
+	for name, tc := range map[string]struct {
+		env      []string
+		expected string
 	}{
-		{"/", http.StatusOK, "Hello, World!\n"},
-		{"/healthz", http.StatusOK, "ok\n"},
-		{"/readyz", http.StatusOK, "ok\n"},
-		{"/nothing-here", http.StatusNotFound, ""},
-	}
-
-	handler := routes()
-	for _, tc := range cases {
-		t.Run(tc.path, func(t *testing.T) {
-			rec := httptest.NewRecorder()
-			handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tc.path, nil))
-
-			if rec.Code != tc.status {
-				t.Errorf("GET %s = %d, want %d", tc.path, rec.Code, tc.status)
-			}
-			if tc.body != "" && rec.Body.String() != tc.body {
-				t.Errorf("GET %s body = %q, want %q", tc.path, rec.Body.String(), tc.body)
-			}
+		"no API key":        {nil, "SCANNER_API_AUTH_API_KEY"},
+		"no registry":       {[]string{apiKey}, "SCANNER_REGISTRY_ALLOWED_URLS"},
+		"no encryption key": {[]string{apiKey, registries}, "SCANNER_STORE_ENCRYPTION_KEY_FILE"},
+		"wrong duration":    {[]string{"SCANNER_GRYPE_TIMEOUT=5"}, "SCANNER_GRYPE_TIMEOUT"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			output, exitCode := program(t, tc.env)
+			assert.Contains(t, output, tc.expected)
+			assert.NotContains(t, output, "Starting the adapter")
+			assert.Equal(t, 1, exitCode)
 		})
-	}
-}
-
-func TestServeHTTPStopsWithTheContext(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	errs := make(chan error, 1)
-	go func() { errs <- serveHTTP(ctx, "127.0.0.1:0") }()
-
-	cancel()
-	select {
-	case err := <-errs:
-		if err != nil {
-			t.Errorf("serveHTTP returned %v, want a clean shutdown", err)
-		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("serveHTTP did not return after its context was canceled")
-	}
-}
-
-func TestServeHTTPReportsAListenFailure(t *testing.T) {
-	if err := serveHTTP(context.Background(), "not-an-address"); err == nil {
-		t.Error("serveHTTP must return the listen error, not nil")
 	}
 }
