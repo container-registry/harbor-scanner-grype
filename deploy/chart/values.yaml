@@ -33,6 +33,8 @@ registry:
   allowedURLs: []
   # -- Insecure, for tests only. Lets a scan request name any host that the pod can reach. Cannot be combined with `registry.allowedURLs`.
   insecureAllowAny: false
+  # -- Name of a ConfigMap with the certificate of a private CA, in PEM format. The adapter trusts it in addition to the public CAs, see [Private CA](#private-ca).
+  caConfigMap: ""
 
 redis:
   # -- Name of a Secret with the Redis URL. Required, unless `redis.url` is set.

@@ -71,6 +71,11 @@ spec:
               mountPath: /home/scanner/.cache/grype
             - name: reports
               mountPath: /home/scanner/.cache/reports
+            {{- if .Values.registry.caConfigMap }}
+            - name: registry-ca
+              mountPath: /etc/harbor-scanner-grype-ca
+              readOnly: true
+            {{- end }}
       volumes:
         - name: reports
           emptyDir:
@@ -83,6 +88,11 @@ spec:
         - name: database
           persistentVolumeClaim:
             claimName: {{ .Values.persistence.existingClaim }}
+        {{- end }}
+        {{- with .Values.registry.caConfigMap }}
+        - name: registry-ca
+          configMap:
+            name: {{ . }}
         {{- end }}
         - name: keys
           projected:

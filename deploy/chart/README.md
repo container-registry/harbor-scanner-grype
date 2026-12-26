@@ -48,6 +48,23 @@ kubectl create secret generic grype-redis --from-file=url=redis-url.txt
 `redis-url.txt` holds one line without a newline at the end, such as
 `redis://:PASSWORD@redis:6379/5`.
 
+## Private CA
+
+If the certificate of Harbor comes from a private CA, put the certificate of the
+CA into a ConfigMap and name it in `registry.caConfigMap`:
+
+```sh
+kubectl create configmap harbor-ca --from-file=ca.crt
+```
+
+```yaml
+registry:
+  caConfigMap: harbor-ca
+```
+
+The adapter trusts every certificate in the ConfigMap in addition to the public
+CAs. Restart the pods after a change of the ConfigMap.
+
 ## Keys
 
 The adapter needs an API key, which Harbor sends with every request, and a key
@@ -198,6 +215,7 @@ Kubernetes: `>=1.28.0-0`
 | redis.existingSecretKey | string | `"url"` | Key of the URL in `redis.existingSecret`. |
 | redis.url | string | `""` | Redis URL without credentials, for example `redis://redis:6379/5`. It is visible in the pod, so a URL with a password belongs in `redis.existingSecret`. |
 | registry.allowedURLs | list | `[]` | Registries that a scan may contact, each as `scheme://host[:port]`. Required. List the URL that Harbor sends in its scan requests: the internal address of Harbor if the scanner is registered with "Use internal registry address", else the external URL. |
+| registry.caConfigMap | string | `""` | Name of a ConfigMap with the certificate of a private CA, in PEM format. The adapter trusts it in addition to the public CAs, see [Private CA](#private-ca). |
 | registry.insecureAllowAny | bool | `false` | Insecure, for tests only. Lets a scan request name any host that the pod can reach. Cannot be combined with `registry.allowedURLs`. |
 | replicaCount | int | `1` | Number of replicas. Each one has its own vulnerability database. |
 | reports.sizeLimit | string | `"10Gi"` | Size limit of the `emptyDir` for running scans. Each one needs about the unpacked size of its image, and Kubernetes evicts the pod if the total is higher. |

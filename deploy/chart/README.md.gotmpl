@@ -52,6 +52,23 @@ kubectl create secret generic grype-redis --from-file=url=redis-url.txt
 `redis-url.txt` holds one line without a newline at the end, such as
 `redis://:PASSWORD@redis:6379/5`.
 
+## Private CA
+
+If the certificate of Harbor comes from a private CA, put the certificate of the
+CA into a ConfigMap and name it in `registry.caConfigMap`:
+
+```sh
+kubectl create configmap harbor-ca --from-file=ca.crt
+```
+
+```yaml
+registry:
+  caConfigMap: harbor-ca
+```
+
+The adapter trusts every certificate in the ConfigMap in addition to the public
+CAs. Restart the pods after a change of the ConfigMap.
+
 ## Keys
 
 The adapter needs an API key, which Harbor sends with every request, and a key

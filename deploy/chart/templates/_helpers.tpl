@@ -96,6 +96,11 @@ back from here, so extraEnv cannot set one of them a second time.
 - name: SCANNER_REGISTRY_ALLOWED_URLS
   value: {{ join "," .Values.registry.allowedURLs | quote }}
 {{- end }}
+{{- if .Values.registry.caConfigMap }}
+{{- /* A directory is read next to the public CAs of the image. SSL_CERT_FILE would replace them. */}}
+- name: SSL_CERT_DIR
+  value: /etc/harbor-scanner-grype-ca
+{{- end }}
 - name: SCANNER_REDIS_URL
   {{- if .Values.redis.existingSecret }}
   valueFrom:
