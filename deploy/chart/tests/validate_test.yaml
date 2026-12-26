@@ -1,0 +1,26 @@
+---
+suite: refused values
+release:
+  name: t
+templates:
+  - validate.yaml
+tests:
+  - it: renders nothing for good values
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: refuses an extra variable that the chart sets
+    set:
+      extraEnv:
+        - {name: SCANNER_LOG_LEVEL, value: debug}
+    asserts:
+      - failedTemplate:
+          errorPattern: extraEnv must not set SCANNER_LOG_LEVEL
+
+  - it: refuses a duration without a unit
+    set:
+      grype.timeout: "300"
+    asserts:
+      - failedTemplate:
+          errorPattern: does not match pattern

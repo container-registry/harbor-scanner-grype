@@ -1,0 +1,12 @@
+{{/*
+Rules that values.schema.json cannot express. This file renders nothing.
+*/}}
+{{- $own := list }}
+{{- range include "app.env" . | fromYamlArray }}
+{{- $own = append $own .name }}
+{{- end }}
+{{- range .Values.extraEnv }}
+{{- if has .name $own }}
+{{- fail (printf "extraEnv must not set %s: the chart sets it from another value" .name) }}
+{{- end }}
+{{- end }}

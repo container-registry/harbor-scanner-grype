@@ -83,25 +83,37 @@ tests:
     asserts:
       - failedTemplate: {}
 
-  - it: passes the demo image its serve argument by default
-    asserts:
-      - equal:
-          path: spec.template.spec.containers[0].args
-          value:
-            - -serve
-
-  - it: omits args when they are emptied
-    set:
-      args: []
+  - it: starts the adapter without arguments
     asserts:
       - isNull:
           path: spec.template.spec.containers[0].args
 
+  - it: restarts the pod for a dead process only, not for a missing database
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe
+          value:
+            httpGet:
+              path: /probe/healthy
+              port: http
+            initialDelaySeconds: 0
+            periodSeconds: 2
+            failureThreshold: 30
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet.path
+          value: /probe/healthy
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet.path
+          value: /probe/ready
+
   - it: omits the probes when disabled
     set:
+      startupProbe.enabled: false
       livenessProbe.enabled: false
       readinessProbe.enabled: false
     asserts:
+      - isNull:
+          path: spec.template.spec.containers[0].startupProbe
       - isNull:
           path: spec.template.spec.containers[0].livenessProbe
       - isNull:
@@ -110,14 +122,14 @@ tests:
   - it: passes extraEnv through
     set:
       extraEnv:
-        - name: LOG_LEVEL
-          value: debug
+        - name: SCANNER_REDIS_POOL_MAX_ACTIVE
+          value: "10"
     asserts:
       - contains:
           path: spec.template.spec.containers[0].env
           content:
-            name: LOG_LEVEL
-            value: debug
+            name: SCANNER_REDIS_POOL_MAX_ACTIVE
+            value: "10"
 
   - it: uses the default service account when creation is off
     set:

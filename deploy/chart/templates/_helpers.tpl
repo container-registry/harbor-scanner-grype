@@ -64,3 +64,24 @@ release. Fail while the message can still name the cause. */}}
 {{- define "app.image" -}}
 {{- printf "%s:%s" .Values.image.repository (.Values.image.tag | default .Chart.AppVersion) -}}
 {{- end -}}
+
+{{/*
+The environment of the adapter, without extraEnv. validate.yaml reads the names
+back from here, so extraEnv cannot set one of them a second time.
+*/}}
+{{- define "app.env" -}}
+- name: SCANNER_LOG_LEVEL
+  value: {{ .Values.logLevel | quote }}
+- name: SCANNER_API_SERVER_ADDR
+  value: {{ printf ":%d" (int .Values.service.targetPort) | quote }}
+- name: SCANNER_JOB_QUEUE_WORKER_CONCURRENCY
+  value: {{ .Values.workerConcurrency | quote }}
+- name: SCANNER_GRYPE_TIMEOUT
+  value: {{ .Values.grype.timeout | quote }}
+- name: SCANNER_GRYPE_OFFLINE
+  value: {{ .Values.grype.offline | quote }}
+- name: SCANNER_GRYPE_DB_MAX_AGE
+  value: {{ .Values.grype.dbMaxAge | quote }}
+- name: SCANNER_GRYPE_DB_UPDATE_INTERVAL
+  value: {{ .Values.grype.dbUpdateInterval | quote }}
+{{- end -}}

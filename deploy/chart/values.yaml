@@ -10,6 +10,22 @@ image:
   # -- Image pull policy.
   pullPolicy: IfNotPresent
 
+grype:
+  # -- Time limit for one scan, including the pull of the image. At most `24h`.
+  timeout: 5m
+  # -- Never download the vulnerability database. Something else must then keep the database in the cache volume current.
+  offline: false
+  # -- Largest age of the vulnerability database. With an older one, the pod is not ready and scans fail.
+  dbMaxAge: 120h
+  # -- Time between two checks for a newer vulnerability database, at least `1m`.
+  dbUpdateInterval: 2h
+
+# -- Log level: `error`, `warn`, `info` or `debug`.
+logLevel: info
+
+# -- Scans that one replica runs at the same time. From 5 on, also raise `SCANNER_REDIS_POOL_MAX_ACTIVE` through `extraEnv`.
+workerConcurrency: 1
+
 # -- Names of image pull Secrets in the release namespace.
 imagePullSecrets: []
 
@@ -25,7 +41,7 @@ serviceAccount:
   name: ""
   # -- Annotations for the ServiceAccount, for example a cloud IAM binding.
   annotations: {}
-  # -- Mount the API token into the pod. The service does not talk to the API server.
+  # -- Mount the API token into the pod. The adapter does not talk to the API server.
   automountServiceAccountToken: false
 
 # -- Annotations added to the pod.
@@ -57,7 +73,7 @@ service:
   type: ClusterIP
   # -- Service port.
   port: 8080
-  # -- Container port the Service forwards to.
+  # -- Port on which the adapter listens.
   targetPort: 8080
 
 # -- Resource requests and limits. Set on purpose: the pack's linters fail on unset resources.
@@ -68,31 +84,43 @@ resources:
   limits:
     memory: 128Mi
 
+startupProbe:
+  # -- Enable the HTTP startup probe. It does not wait for the vulnerability database.
+  enabled: true
+  # -- Path the startup probe requests on the container port.
+  path: /probe/healthy
+  # -- Seconds before the first startup probe.
+  initialDelaySeconds: 0
+  # -- Seconds between startup probes.
+  periodSeconds: 2
+  # -- Failed startup probes before the container is restarted.
+  failureThreshold: 30
+
 livenessProbe:
   # -- Enable the HTTP liveness probe.
   enabled: true
   # -- Path the liveness probe requests on the container port.
-  path: /healthz
+  path: /probe/healthy
   # -- Seconds before the first liveness probe.
-  initialDelaySeconds: 5
+  initialDelaySeconds: 0
   # -- Seconds between liveness probes.
   periodSeconds: 10
+  # -- Failed liveness probes before the container is restarted.
+  failureThreshold: 3
 
 readinessProbe:
-  # -- Enable the HTTP readiness probe.
+  # -- Enable the HTTP readiness probe. It fails while there is no current vulnerability database, which takes minutes on the first start.
   enabled: true
   # -- Path the readiness probe requests on the container port.
-  path: /readyz
+  path: /probe/ready
   # -- Seconds before the first readiness probe.
-  initialDelaySeconds: 5
+  initialDelaySeconds: 0
   # -- Seconds between readiness probes.
   periodSeconds: 10
+  # -- Failed readiness probes before the pod gets no more requests.
+  failureThreshold: 3
 
-# -- Container arguments. The template's demo image only stays up with `-serve`; empty this when `image.repository` points at your own service.
-args:
-  - -serve
-
-# -- Extra environment variables for the container, as a list of EnvVar objects.
+# -- Extra environment variables for the container, as a list of EnvVar objects. A variable that the chart sets itself is refused.
 extraEnv: []
 
 # -- Node selector for pod placement.

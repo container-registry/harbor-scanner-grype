@@ -1,0 +1,47 @@
+---
+suite: adapter settings
+release:
+  name: t
+templates:
+  - deployment.yaml
+tests:
+  - it: sets the environment from the default values
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env
+          value:
+            - name: SCANNER_LOG_LEVEL
+              value: info
+            - name: SCANNER_API_SERVER_ADDR
+              value: ":8080"
+            - name: SCANNER_JOB_QUEUE_WORKER_CONCURRENCY
+              value: "1"
+            - name: SCANNER_GRYPE_TIMEOUT
+              value: 5m
+            - name: SCANNER_GRYPE_OFFLINE
+              value: "false"
+            - name: SCANNER_GRYPE_DB_MAX_AGE
+              value: 120h
+            - name: SCANNER_GRYPE_DB_UPDATE_INTERVAL
+              value: 2h
+
+  - it: follows the values
+    set:
+      logLevel: debug
+      service.targetPort: 9090
+      workerConcurrency: 2
+      grype: {timeout: 10m, offline: true, dbMaxAge: 48h, dbUpdateInterval: 1h30m}
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].ports[0].containerPort
+          value: 9090
+      - equal:
+          path: spec.template.spec.containers[0].env
+          value:
+            - {name: SCANNER_LOG_LEVEL, value: debug}
+            - {name: SCANNER_API_SERVER_ADDR, value: ":9090"}
+            - {name: SCANNER_JOB_QUEUE_WORKER_CONCURRENCY, value: "2"}
+            - {name: SCANNER_GRYPE_TIMEOUT, value: 10m}
+            - {name: SCANNER_GRYPE_OFFLINE, value: "true"}
+            - {name: SCANNER_GRYPE_DB_MAX_AGE, value: 48h}
+            - {name: SCANNER_GRYPE_DB_UPDATE_INTERVAL, value: 1h30m}

@@ -15,6 +15,18 @@
         "pullPolicy": {"type": "string", "enum": ["Always", "IfNotPresent", "Never"]}
       }
     },
+    "grype": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "timeout": {"$ref": "#/$defs/duration"},
+        "offline": {"type": "boolean"},
+        "dbMaxAge": {"$ref": "#/$defs/duration"},
+        "dbUpdateInterval": {"$ref": "#/$defs/duration"}
+      }
+    },
+    "logLevel": {"type": "string", "enum": ["error", "warn", "info", "debug"]},
+    "workerConcurrency": {"type": "integer", "minimum": 1},
     "imagePullSecrets": {
       "type": "array",
       "items": {
@@ -57,9 +69,9 @@
         "limits": {"$ref": "#/$defs/resourceList"}
       }
     },
+    "startupProbe": {"$ref": "#/$defs/httpProbe"},
     "livenessProbe": {"$ref": "#/$defs/httpProbe"},
     "readinessProbe": {"$ref": "#/$defs/httpProbe"},
-    "args": {"type": "array", "items": {"type": "string"}},
     "extraEnv": {
       "type": "array",
       "items": {
@@ -89,8 +101,10 @@
         "enabled": {"type": "boolean"},
         "path": {"type": "string", "pattern": "^/"},
         "initialDelaySeconds": {"type": "integer", "minimum": 0},
-        "periodSeconds": {"type": "integer", "minimum": 1}
+        "periodSeconds": {"type": "integer", "minimum": 1},
+        "failureThreshold": {"type": "integer", "minimum": 1}
       }
-    }
+    },
+    "duration": {"type": "string", "pattern": "^([0-9]+(\\.[0-9]+)?(ms|s|m|h))+$"}
   }
 }

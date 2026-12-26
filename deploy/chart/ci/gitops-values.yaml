@@ -8,8 +8,8 @@ image:
 podAnnotations:
   example.com/owner: platform
 extraEnv:
-  - name: LOG_LEVEL
-    value: info
+  - name: HTTPS_PROXY
+    value: http://proxy.example.com:3128
 affinity:
   podAntiAffinity:
     preferredDuringSchedulingIgnoredDuringExecution:
