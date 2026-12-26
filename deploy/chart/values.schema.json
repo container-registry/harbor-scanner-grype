@@ -62,6 +62,22 @@
         "dbUpdateInterval": {"$ref": "#/$defs/duration"}
       }
     },
+    "persistence": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "existingClaim": {"type": "string"},
+        "storageClass": {"type": "string"},
+        "size": {"$ref": "#/$defs/size"}
+      }
+    },
+    "reports": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {"sizeLimit": {"$ref": "#/$defs/size"}}
+    },
+    "terminationGracePeriodSeconds": {"type": "integer", "minimum": 30},
     "logLevel": {"type": "string", "enum": ["error", "warn", "info", "debug"]},
     "workerConcurrency": {"type": "integer", "minimum": 1},
     "imagePullSecrets": {
@@ -142,6 +158,7 @@
         "failureThreshold": {"type": "integer", "minimum": 1}
       }
     },
+    "size": {"type": "string", "pattern": "^[1-9][0-9]*[KMGT]i?$"},
     "duration": {"type": "string", "pattern": "^([0-9]+(\\.[0-9]+)?(ms|s|m|h))+$"}
   }
 }

@@ -1,9 +1,9 @@
 ---
-suite: deployment
+suite: statefulset
 release:
   name: t
 templates:
-  - deployment.yaml
+  - statefulset.yaml
 values:
   - ../ci/default-values.yaml
 tests:

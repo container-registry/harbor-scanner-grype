@@ -69,6 +69,21 @@ tests:
       - failedTemplate:
           errorPattern: redis\.url must not contain credentials
 
+  - it: refuses one existing claim for two replicas
+    set:
+      replicaCount: 2
+      persistence.existingClaim: grype-db
+    asserts:
+      - failedTemplate:
+          errorPattern: persistence\.existingClaim is one volume for one replica
+
+  - it: refuses a grace period that cuts off running scans
+    set:
+      terminationGracePeriodSeconds: 10
+    asserts:
+      - failedTemplate:
+          errorPattern: "terminationGracePeriodSeconds.*minimum"
+
   - it: refuses an extra variable that the chart sets
     set:
       extraEnv:

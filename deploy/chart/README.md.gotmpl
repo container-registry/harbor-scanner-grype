@@ -102,7 +102,10 @@ a different artifact after the signature was made.
 
 ## What the chart does
 
-- Renders a Deployment, a Service and, by default, a ServiceAccount.
+- Renders a StatefulSet, a Service and, by default, two Secrets and a
+  ServiceAccount.
+- Each replica keeps its vulnerability database in a volume of its own. The
+  claims stay after `helm uninstall`, so delete them by hand.
 - With keys from your own Secrets, nothing is generated at render time, so Argo
   CD and Flux see no drift. CI renders the GitOps scenario twice and fails on
   any difference.

@@ -23,7 +23,7 @@ tests:
           count: 0
         template: secret.yaml
       - equal:
-          path: spec.template.spec.volumes[0]
+          path: spec.template.spec.volumes[1]
           value:
             name: keys
             projected:
@@ -35,11 +35,11 @@ tests:
                 - secret:
                     name: grype-keys
                     items: [{key: store-key, path: store-key}]
-        template: deployment.yaml
+        template: statefulset.yaml
       - equal:
           path: spec.template.spec.containers[0].volumeMounts[0]
           value: {name: keys, mountPath: /etc/harbor-scanner-grype, readOnly: true}
-        template: deployment.yaml
+        template: statefulset.yaml
 
   - it: generates both keys on the first install
     template: secret.yaml
@@ -60,11 +60,11 @@ tests:
         documentSelector: {path: metadata.name, value: t-harbor-scanner-grype-store-key}
 
   - it: mounts the generated keys
-    template: deployment.yaml
+    template: statefulset.yaml
     set: *generate
     asserts:
       - equal:
-          path: spec.template.spec.volumes[0].projected.sources
+          path: spec.template.spec.volumes[1].projected.sources
           value:
             - secret:
                 name: t-harbor-scanner-grype-api-key
@@ -118,10 +118,10 @@ tests:
           count: 0
         template: secret.yaml
       - lengthEqual:
-          path: spec.template.spec.volumes[0].projected.sources
+          path: spec.template.spec.volumes[1].projected.sources
           count: 1
-        template: deployment.yaml
+        template: statefulset.yaml
       - contains:
           path: spec.template.spec.containers[0].env
           content: {name: SCANNER_API_AUTH_INSECURE_DISABLED, value: "true"}
-        template: deployment.yaml
+        template: statefulset.yaml

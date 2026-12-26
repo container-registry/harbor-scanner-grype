@@ -1,5 +1,5 @@
 ---
-# -- Number of replicas.
+# -- Number of replicas. Each one has its own vulnerability database.
 replicaCount: 1
 
 image:
@@ -47,6 +47,20 @@ grype:
   dbMaxAge: 120h
   # -- Time between two checks for a newer vulnerability database, at least `1m`.
   dbUpdateInterval: 2h
+
+persistence:
+  # -- Keep the vulnerability database in a persistent volume. If `false`, each new pod downloads it again into an `emptyDir`.
+  enabled: true
+  # -- Name of a claim to use, only with one replica. If empty, each replica gets a claim.
+  existingClaim: ""
+  # -- Storage class of the claims. Empty means the default class of the cluster, `-` means none.
+  storageClass: ""
+  # -- Size of each claim, or the size limit of the `emptyDir`. The database takes about 4 GB, and an update needs room for a second copy. Kubernetes refuses a change after the installation.
+  size: 10Gi
+
+reports:
+  # -- Size limit of the `emptyDir` for running scans. Each one needs about the unpacked size of its image, and Kubernetes evicts the pod if the total is higher.
+  sizeLimit: 10Gi
 
 # -- Log level: `error`, `warn`, `info` or `debug`.
 logLevel: info
@@ -104,13 +118,17 @@ service:
   # -- Port on which the adapter listens.
   targetPort: 8080
 
-# -- Resource requests and limits. Set on purpose: the pack's linters fail on unset resources.
+# -- Seconds between the stop signal and the kill. The adapter needs up to 25 to finish running requests and scans.
+terminationGracePeriodSeconds: 30
+
+# PROVISIONAL: these numbers are placeholders until the whole pod is measured.
+# -- Resource requests and limits. The values are provisional and not measured yet. Syft and Grype run in this container, so large images and a higher `workerConcurrency` need more memory.
 resources:
   requests:
     cpu: 50m
-    memory: 64Mi
+    memory: 512Mi
   limits:
-    memory: 128Mi
+    memory: 2Gi
 
 startupProbe:
   # -- Enable the HTTP startup probe. It does not wait for the vulnerability database.

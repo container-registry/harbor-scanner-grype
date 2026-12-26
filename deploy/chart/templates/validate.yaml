@@ -22,6 +22,10 @@ renders nothing. A message never repeats a value that can hold a credential.
 {{- fail "redis.url must not contain credentials, because it is visible in the pod: put the URL in a Secret and name it in redis.existingSecret" }}
 {{- end }}
 
+{{- if and .Values.persistence.enabled .Values.persistence.existingClaim (gt (int .Values.replicaCount) 1) }}
+{{- fail "persistence.existingClaim is one volume for one replica: set replicaCount to 1, or leave it empty so that each replica gets a claim" }}
+{{- end }}
+
 {{- $own := list "SCANNER_API_AUTH_API_KEY" }}
 {{- range include "app.env" . | fromYamlArray }}
 {{- $own = append $own .name }}

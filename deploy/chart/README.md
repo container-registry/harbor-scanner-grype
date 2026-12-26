@@ -98,7 +98,10 @@ a different artifact after the signature was made.
 
 ## What the chart does
 
-- Renders a Deployment, a Service and, by default, a ServiceAccount.
+- Renders a StatefulSet, a Service and, by default, two Secrets and a
+  ServiceAccount.
+- Each replica keeps its vulnerability database in a volume of its own. The
+  claims stay after `helm uninstall`, so delete them by hand.
 - With keys from your own Secrets, nothing is generated at render time, so Argo
   CD and Flux see no drift. CI renders the GitOps scenario twice and fails on
   any difference.
@@ -153,6 +156,10 @@ Kubernetes: `>=1.28.0-0`
 | logLevel | string | `"info"` | Log level: `error`, `warn`, `info` or `debug`. |
 | nameOverride | string | `""` | Override the chart name used in resource names. |
 | nodeSelector | object | `{}` | Node selector for pod placement. |
+| persistence.enabled | bool | `true` | Keep the vulnerability database in a persistent volume. If `false`, each new pod downloads it again into an `emptyDir`. |
+| persistence.existingClaim | string | `""` | Name of a claim to use, only with one replica. If empty, each replica gets a claim. |
+| persistence.size | string | `"10Gi"` | Size of each claim, or the size limit of the `emptyDir`. The database takes about 4 GB, and an update needs room for a second copy. Kubernetes refuses a change after the installation. |
+| persistence.storageClass | string | `""` | Storage class of the claims. Empty means the default class of the cluster, `-` means none. |
 | podAnnotations | object | `{}` | Annotations added to the pod. |
 | podSecurityContext | object | `{"fsGroup":65532,"runAsGroup":65532,"runAsNonRoot":true,"runAsUser":65532,"seccompProfile":{"type":"RuntimeDefault"}}` | Pod security context. The defaults satisfy the restricted Pod Security Standard. |
 | readinessProbe.enabled | bool | `true` | Enable the HTTP readiness probe. It fails while there is no current vulnerability database, which takes minutes on the first start. |
@@ -165,8 +172,9 @@ Kubernetes: `>=1.28.0-0`
 | redis.url | string | `""` | Redis URL without credentials, for example `redis://redis:6379/5`. It is visible in the pod, so a URL with a password belongs in `redis.existingSecret`. |
 | registry.allowedURLs | list | `[]` | Registries that a scan may contact, each as `scheme://host[:port]`. Required. List the URL that Harbor sends in its scan requests: the internal address of Harbor if the scanner is registered with "Use internal registry address", else the external URL. |
 | registry.insecureAllowAny | bool | `false` | Insecure, for tests only. Lets a scan request name any host that the pod can reach. Cannot be combined with `registry.allowedURLs`. |
-| replicaCount | int | `1` | Number of replicas. |
-| resources | object | `{"limits":{"memory":"128Mi"},"requests":{"cpu":"50m","memory":"64Mi"}}` | Resource requests and limits. Set on purpose: the pack's linters fail on unset resources. |
+| replicaCount | int | `1` | Number of replicas. Each one has its own vulnerability database. |
+| reports.sizeLimit | string | `"10Gi"` | Size limit of the `emptyDir` for running scans. Each one needs about the unpacked size of its image, and Kubernetes evicts the pod if the total is higher. |
+| resources | object | `{"limits":{"memory":"2Gi"},"requests":{"cpu":"50m","memory":"512Mi"}}` | Resource requests and limits. The values are provisional and not measured yet. Syft and Grype run in this container, so large images and a higher `workerConcurrency` need more memory. |
 | securityContext | object | `{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true,"runAsNonRoot":true}` | Container security context. The defaults satisfy the restricted Pod Security Standard. |
 | service.port | int | `8080` | Service port. |
 | service.targetPort | int | `8080` | Port on which the adapter listens. |
@@ -182,5 +190,6 @@ Kubernetes: `>=1.28.0-0`
 | startupProbe.periodSeconds | int | `2` | Seconds between startup probes. |
 | storeEncryption.existingSecret | string | `""` | Name of a Secret with the key that encrypts registry credentials in Redis: 32 random bytes in base64. If empty, the chart generates it like the API key. |
 | storeEncryption.existingSecretKey | string | `"store-key"` | Key of the encryption key in `storeEncryption.existingSecret`. |
+| terminationGracePeriodSeconds | int | `30` | Seconds between the stop signal and the kill. The adapter needs up to 25 to finish running requests and scans. |
 | tolerations | list | `[]` | Tolerations for pod placement. |
 | workerConcurrency | int | `1` | Scans that one replica runs at the same time. From 5 on, also raise `SCANNER_REDIS_POOL_MAX_ACTIVE` through `extraEnv`. |
