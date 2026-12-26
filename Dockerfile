@@ -87,6 +87,7 @@ COPY --from=scanners /rootfs/ /
 # root, so the image also runs with a read-only root filesystem.
 COPY --from=scanners --chown=65532:65532 /writable/ /home/scanner/.cache/
 COPY --from=builder /out/app /app
+COPY LICENSE NOTICE /usr/share/licenses/harbor-scanner-grype/
 
 # The paths are the defaults of pkg/etc, repeated so that they are visible in
 # the image and stay next to the VOLUME line.
