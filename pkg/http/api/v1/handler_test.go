@@ -1,0 +1,138 @@
+package v1
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/container-registry/harbor-scanner-grype/pkg/etc"
+	"github.com/container-registry/harbor-scanner-grype/pkg/harbor"
+	"github.com/container-registry/harbor-scanner-grype/pkg/http/api"
+)
+
+const testAPIKey = "api-key-0123456789-0123456789-01"
+
+func testOptions() Options {
+	return Options{
+		BuildInfo: etc.BuildInfo{Version: "1.2.3", Commit: "abcdef", Date: "2026-12-01"},
+		Auth:      etc.APIAuth{APIKey: testAPIKey},
+		Refusals:  api.NewRefusalLog(),
+		Ready:     func(context.Context) error { return nil },
+		DatabaseUpdatedAt: func(context.Context) (time.Time, bool) {
+			return time.Date(2026, 12, 2, 1, 0, 0, 0, time.FixedZone("CET", 3600)), true
+		},
+	}
+}
+
+// serve sends req to a handler with options.
+func serve(t *testing.T, options Options, req *http.Request) *httptest.ResponseRecorder {
+	t.Helper()
+	handler, err := NewHandler(options)
+	require.NoError(t, err)
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, req)
+	return recorder
+}
+
+// authorized returns a request with the API key.
+func authorized(method, target, body string) *http.Request {
+	req := httptest.NewRequest(method, target, strings.NewReader(body))
+	req.Header.Set(api.HeaderAPIKey, testAPIKey)
+	return req
+}
+
+func TestRoutes_NeedTheAPIKey(t *testing.T) {
+	h := &handler{Options: testOptions()}
+	var public []string
+	for _, route := range append(h.apiRoutes(), h.publicRoutes()...) {
+		method, path, ok := strings.Cut(route.pattern, " ")
+		if !ok {
+			method, path = http.MethodGet, route.pattern+"unknown"
+		}
+		if !strings.HasPrefix(path, "/api/v1/") {
+			public = append(public, route.pattern)
+			assert.Equal(t, http.StatusOK, serve(t, testOptions(), httptest.NewRequest(method, path, nil)).Code, route.pattern)
+			continue
+		}
+
+		options := testOptions()
+		assert.Equal(t, http.StatusUnauthorized, serve(t, options, httptest.NewRequest(method, path, nil)).Code, route.pattern)
+		req := httptest.NewRequest(method, path, nil)
+		req.Header.Set(api.HeaderAPIKey, "wrong-key-0123456789-0123456789-")
+		assert.Equal(t, http.StatusUnauthorized, serve(t, options, req).Code, route.pattern)
+		assert.Equal(t, uint64(2), options.Refusals.Totals()[api.RefusalAPIKey], route.pattern)
+		assert.NotEqual(t, http.StatusUnauthorized, serve(t, options, authorized(method, path, "")).Code, route.pattern)
+	}
+	assert.Equal(t, []string{"GET /probe/healthy", "GET /probe/ready"}, public)
+}
+
+func TestNewHandler_RejectsIncompleteOptions(t *testing.T) {
+	for name, remove := range map[string]func(*Options){
+		"no refusal log":    func(o *Options) { o.Refusals = nil },
+		"no readiness":      func(o *Options) { o.Ready = nil },
+		"no database time":  func(o *Options) { o.DatabaseUpdatedAt = nil },
+		"no authentication": func(o *Options) { o.Auth = etc.APIAuth{} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			options := testOptions()
+			remove(&options)
+			_, err := NewHandler(options)
+			assert.Error(t, err)
+		})
+	}
+}
+
+func TestGetReady(t *testing.T) {
+	options := testOptions()
+	options.Ready = func(context.Context) error { return errors.New("redis at 10.0.0.5 is down") }
+	recorder := serve(t, options, httptest.NewRequest(http.MethodGet, "/probe/ready", nil))
+	assert.Equal(t, http.StatusServiceUnavailable, recorder.Code)
+	assert.Empty(t, recorder.Body.String(), "the probe is open, so it must not say why")
+}
+
+func TestGetMetadata(t *testing.T) {
+	t.Setenv("GRYPE_VERSION", "0.115.0")
+	recorder := serve(t, testOptions(), authorized(http.MethodGet, "/api/v1/metadata", ""))
+	require.Equal(t, http.StatusOK, recorder.Code)
+	assert.Equal(t, "application/vnd.scanner.adapter.metadata+json; version=1.0", recorder.Header().Get(api.HeaderContentType))
+	assert.JSONEq(t, `{
+		"scanner": {"name": "Grype", "vendor": "Anchore", "version": "0.115.0"},
+		"capabilities": [{
+			"type": "vulnerability",
+			"consumes_mime_types": ["application/vnd.oci.image.manifest.v1+json", "application/vnd.docker.distribution.manifest.v2+json"],
+			"produces_mime_types": ["application/vnd.security.vulnerability.report; version=1.1"]
+		}, {
+			"type": "sbom",
+			"consumes_mime_types": ["application/vnd.oci.image.manifest.v1+json", "application/vnd.docker.distribution.manifest.v2+json"],
+			"produces_mime_types": ["application/vnd.security.sbom.report+json; version=1.0"],
+			"additional_attributes": {"sbom_media_types": ["application/spdx+json", "application/vnd.cyclonedx+json"]}
+		}],
+		"properties": {
+			"harbor.scanner-adapter/scanner-type": "os-package-vulnerability",
+			"harbor.scanner-adapter/registry-authorization-type": "Basic",
+			"harbor.scanner-adapter/vulnerability-database-updated-at": "2026-12-02T00:00:00Z",
+			"org.label-schema.version": "1.2.3",
+			"org.label-schema.build-date": "2026-12-01",
+			"org.label-schema.vcs-ref": "abcdef",
+			"org.label-schema.vcs": "https://github.com/container-registry/harbor-scanner-grype"
+		}
+	}`, recorder.Body.String())
+}
+
+func TestGetMetadata_UnknownDatabaseTime(t *testing.T) {
+	options := testOptions()
+	options.DatabaseUpdatedAt = func(context.Context) (time.Time, bool) { return time.Time{}, false }
+	recorder := serve(t, options, authorized(http.MethodGet, "/api/v1/metadata", ""))
+	require.Equal(t, http.StatusOK, recorder.Code)
+	var metadata harbor.ScannerAdapterMetadata
+	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &metadata))
+	assert.NotContains(t, metadata.Properties, propertyDatabaseUpdatedAt)
+}
