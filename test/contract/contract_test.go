@@ -96,7 +96,6 @@ func newHandler(t *testing.T, report harbor.ScanReport) http.Handler {
 		Registry:          etc.Registry{AllowedURLs: []string{"https://harbor.example.com:443"}},
 		Refusals:          api.NewRefusalLog(),
 		Ready:             func(context.Context) error { return nil },
-		Stopping:          func() bool { return false },
 		DatabaseUpdatedAt: func(context.Context) (time.Time, bool) { return time.Now(), true },
 		Enqueuer:          stubEnqueuer{},
 		Store:             stubStore{report: report},

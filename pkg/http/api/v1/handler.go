@@ -36,13 +36,11 @@ type DatabaseUpdatedAtFunc func(ctx context.Context) (time.Time, bool)
 type Options struct {
 	BuildInfo etc.BuildInfo
 	// Scanner is the scanner in the metadata, with the version of Grype.
-	Scanner  harbor.Scanner
-	Auth     etc.APIAuth
-	Registry etc.Registry
-	Refusals *api.RefusalLog
-	Ready    ReadyFunc
-	// Stopping reports whether the adapter takes no new scans, because it stops.
-	Stopping          func() bool
+	Scanner           harbor.Scanner
+	Auth              etc.APIAuth
+	Registry          etc.Registry
+	Refusals          *api.RefusalLog
+	Ready             ReadyFunc
 	DatabaseUpdatedAt DatabaseUpdatedAtFunc
 	Enqueuer          Enqueuer
 	Store             persistence.Store
@@ -79,7 +77,7 @@ func (h *handler) publicRoutes() []route {
 
 // NewHandler returns the handler for all routes of the adapter.
 func NewHandler(options Options) (http.Handler, error) {
-	if options.Refusals == nil || options.Ready == nil || options.Stopping == nil || options.DatabaseUpdatedAt == nil ||
+	if options.Refusals == nil || options.Ready == nil || options.DatabaseUpdatedAt == nil ||
 		options.Enqueuer == nil || options.Store == nil || options.Scanner.Version == "" {
 		return nil, errors.New("the API handler needs all of its options")
 	}

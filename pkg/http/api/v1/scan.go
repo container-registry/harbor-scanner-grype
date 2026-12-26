@@ -13,6 +13,10 @@ import (
 	"github.com/container-registry/harbor-scanner-grype/pkg/http/api"
 )
 
+// ErrStopping is the error of an Enqueuer that takes no new scans, because the
+// adapter stops.
+var ErrStopping = errors.New("the adapter is stopping, start the scan again later")
+
 // Enqueuer starts the scan of a valid request and returns its ID. The request
 // holds registry credentials, so neither a log nor an error may include it.
 type Enqueuer interface {
@@ -44,12 +48,6 @@ type requestedCapability struct {
 }
 
 func (h *handler) acceptScanRequest(res http.ResponseWriter, req *http.Request) {
-	if h.Stopping() {
-		h.WriteJSONError(res, harbor.Error{
-			HTTPCode: http.StatusServiceUnavailable, Message: "the adapter is stopping, start the scan again later",
-		})
-		return
-	}
 	var wire scanRequest
 	if err := h.ReadJSON(res, req, &wire); err != nil {
 		h.WriteJSONError(res, *err)
@@ -67,6 +65,10 @@ func (h *handler) acceptScanRequest(res http.ResponseWriter, req *http.Request) 
 	}
 
 	id, err := h.Enqueuer.Enqueue(req.Context(), request)
+	if errors.Is(err, ErrStopping) {
+		h.WriteJSONError(res, harbor.Error{HTTPCode: http.StatusServiceUnavailable, Message: ErrStopping.Error()})
+		return
+	}
 	if err != nil {
 		slog.Error("Error while enqueuing scan job", slog.String("err", err.Error()))
 		h.WriteJSONError(res, harbor.Error{HTTPCode: http.StatusInternalServerError, Message: "cannot enqueue the scan job"})

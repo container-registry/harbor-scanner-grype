@@ -47,7 +47,7 @@ func Run(ctx context.Context, config etc.Config, build etc.BuildInfo) error {
 	if err != nil {
 		return err
 	}
-	slots, server, err := assemble(ctx, config, build, rdb, runner)
+	slots, scans, server, err := assemble(ctx, config, build, rdb, runner)
 	if err != nil {
 		return err
 	}
@@ -67,13 +67,17 @@ func Run(ctx context.Context, config etc.Config, build etc.BuildInfo) error {
 	go func() { served <- server.ListenAndServe() }()
 	select {
 	case err := <-served:
-		stopSlots(slots, 0)
+		stopBackground()
+		stopSlots(background, slots)
 		return fmt.Errorf("serving the API: %w", err)
 	case <-ctx.Done():
 	}
 
 	slog.Info("Stopping the adapter")
-	stopSlots(slots, scanTimeout)
+	stop, cancelScans := context.WithTimeout(context.WithoutCancel(ctx), scanTimeout)
+	defer cancelScans()
+	scans.wait(stop)
+	stopSlots(stop, slots)
 	time.Sleep(time.Until(lastScan(slots).Add(reportTimeout)))
 	shutdown, cancel := context.WithTimeout(context.WithoutCancel(ctx), requestTimeout)
 	defer cancel()
@@ -85,16 +89,15 @@ func Run(ctx context.Context, config etc.Config, build etc.BuildInfo) error {
 
 // assemble checks what the adapter needs and connects its parts. It starts
 // nothing that keeps running. The API refuses new scans once ctx is done.
-func assemble(ctx context.Context, config etc.Config, build etc.BuildInfo, rdb *redis.Client, runner *grype.Runner) ([]*slot, *api.Server, error) {
-	stopping := func() bool { return ctx.Err() != nil }
+func assemble(ctx context.Context, config etc.Config, build etc.BuildInfo, rdb *redis.Client, runner *grype.Runner) ([]*slot, *intake, *api.Server, error) {
 	startCtx, cancel := context.WithTimeout(ctx, startTimeout)
 	defer cancel()
 	if err := queue.CheckBackend(startCtx, rdb); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	scanner, err := runner.Scanner(startCtx)
 	if err != nil {
-		return nil, nil, fmt.Errorf("asking Grype for its version: %w", err)
+		return nil, nil, nil, fmt.Errorf("asking Grype for its version: %w", err)
 	}
 
 	encryptionKey := [32]byte([]byte(config.StoreEncryption.Key))
@@ -104,6 +107,10 @@ func assemble(ctx context.Context, config etc.Config, build etc.BuildInfo, rdb *
 		slots = append(slots, newSlot(config, rdb, store, grype.NewJobScanner(runner, store), encryptionKey))
 	}
 
+	scans := &intake{
+		Enqueuer: queue.NewEnqueuer(config.JobQueue, store, encryptionKey),
+		stopping: func() bool { return ctx.Err() != nil },
+	}
 	handler, err := v1.NewHandler(v1.Options{
 		BuildInfo: build,
 		Scanner:   scanner,
@@ -113,22 +120,19 @@ func assemble(ctx context.Context, config etc.Config, build etc.BuildInfo, rdb *
 		Ready: func(ctx context.Context) error {
 			return ready(ctx, slots, runner, config.Grype.DBMaxAge)
 		},
-		Stopping:          stopping,
 		DatabaseUpdatedAt: runner.DatabaseBuiltAt,
-		Enqueuer:          queue.NewEnqueuer(config.JobQueue, store, encryptionKey),
+		Enqueuer:          scans,
 		Store:             store,
 	})
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	server, err := api.NewServer(config.API, handler)
-	return slots, server, err
+	return slots, scans, server, err
 }
 
-// stopSlots stops all slots at the same time and gives their scans up to timeout.
-func stopSlots(slots []*slot, timeout time.Duration) {
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
-	defer cancel()
+// stopSlots stops all slots at the same time. Their scans can run until ctx is done.
+func stopSlots(ctx context.Context, slots []*slot) {
 	var stopping sync.WaitGroup
 	for _, s := range slots {
 		stopping.Go(func() { s.stop(ctx) })

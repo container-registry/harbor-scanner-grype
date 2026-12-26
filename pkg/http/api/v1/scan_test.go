@@ -163,15 +163,12 @@ func TestAcceptScanRequest_EnqueueFailure(t *testing.T) {
 }
 
 func TestAcceptScanRequest_Stopping(t *testing.T) {
-	enqueuer := &stubEnqueuer{}
 	options := testOptions()
-	options.Enqueuer = enqueuer
-	options.Stopping = func() bool { return true }
+	options.Enqueuer = &stubEnqueuer{err: ErrStopping}
 	recorder := serve(t, options, authorized(http.MethodPost, "/api/v1/scan", scanRequestWith("")))
 	assert.Equal(t, http.StatusServiceUnavailable, recorder.Code)
 	assert.Equal(t, harbor.MimeTypeError.String(), recorder.Header().Get(api.HeaderContentType))
 	assert.JSONEq(t, `{"error": {"message": "the adapter is stopping, start the scan again later"}}`, recorder.Body.String())
-	assert.Empty(t, enqueuer.requests)
 }
 
 // captureLogs sends the default logger to the returned buffer. The handler logs

@@ -252,6 +252,56 @@ func TestRun_StopWaitsForTheScan(t *testing.T) {
 	assert.Equal(t, 2, reports, "the job and its report")
 }
 
+// bodyFunc is a request body that calls the function before its first byte.
+type bodyFunc struct {
+	io.Reader
+	before func()
+}
+
+func (b *bodyFunc) Read(p []byte) (int, error) {
+	if b.before != nil {
+		b.before()
+		b.before = nil
+	}
+	return b.Reader.Read(p)
+}
+
+// A request can arrive before the stop and end after it. Its scan must not get
+// into the queue then, because no worker is left to run it.
+func TestRun_StopRefusesAScanThatIsStillBeingSent(t *testing.T) {
+	a := startAdapter(t)
+	body := &bodyFunc{Reader: strings.NewReader(scanRequest("https://core.harbor.domain")), before: func() {
+		a.cancel()
+		// The API closes its port after the workers have stopped.
+		assert.Eventually(t, func() bool {
+			conn, err := net.Dial("tcp", strings.TrimPrefix(a.url, "http://"))
+			if err == nil {
+				_ = conn.Close()
+			}
+			return err != nil
+		}, 2*time.Second, 5*time.Millisecond)
+	}}
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, a.url+"/api/v1/scan", body)
+	require.NoError(t, err)
+	req.Header.Set(api.HeaderAPIKey, apiKey)
+	// The client sends the body only when the handler starts to read it.
+	req.Header.Set("Expect", "100-continue")
+	client := http.Client{Transport: &http.Transport{ExpectContinueTimeout: time.Minute, DisableKeepAlives: true}}
+	res, err := client.Do(req)
+	require.NoError(t, err)
+	defer func() { _ = res.Body.Close() }()
+	assert.Equal(t, http.StatusServiceUnavailable, res.StatusCode)
+	require.NoError(t, receive(t, a.done))
+	for _, key := range a.backend.Keys() {
+		assert.NotContains(t, key, ":scan-job:", "no scan is stored")
+		if strings.HasSuffix(key, ":stream:v1:scan_artifact") {
+			entries, err := a.backend.Stream(key)
+			require.NoError(t, err)
+			assert.Empty(t, entries, "no scan is queued")
+		}
+	}
+}
+
 func TestRun_StartErrors(t *testing.T) {
 	testCases := []struct {
 		name     string
