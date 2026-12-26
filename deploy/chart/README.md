@@ -77,6 +77,20 @@ storeEncryption:
 The adapter reads the keys at start, so restart the pods after a change. Scans
 that are queued during a change of the encryption key fail.
 
+## Registering the scanner in Harbor
+
+The chart does not register the scanner. In Harbor, go to Administration,
+Interrogation Services, Scanners, and add a scanner:
+
+- Endpoint: `http://RELEASE-harbor-scanner-grype.NAMESPACE.svc:8080`, or `https` with
+  `tls.existingSecret`. The notes that `helm install` prints have the exact URL.
+- Authorization: `APIKey`, with the key from the Secret:
+
+```sh
+kubectl -n NAMESPACE get secret RELEASE-harbor-scanner-grype-api-key \
+  -o jsonpath='{.data.api-key}' | base64 -d
+```
+
 ## Verifying the chart signature
 
 Every released chart is signed keyless with Sigstore from the release workflow,
@@ -191,5 +205,6 @@ Kubernetes: `>=1.28.0-0`
 | storeEncryption.existingSecret | string | `""` | Name of a Secret with the key that encrypts registry credentials in Redis: 32 random bytes in base64. If empty, the chart generates it like the API key. |
 | storeEncryption.existingSecretKey | string | `"store-key"` | Key of the encryption key in `storeEncryption.existingSecret`. |
 | terminationGracePeriodSeconds | int | `30` | Seconds between the stop signal and the kill. The adapter needs up to 25 to finish running requests and scans. |
+| tls.existingSecret | string | `""` | Name of a Secret of type `kubernetes.io/tls` with the certificate of the API. If empty, the API uses plain HTTP. |
 | tolerations | list | `[]` | Tolerations for pod placement. |
 | workerConcurrency | int | `1` | Scans that one replica runs at the same time. From 5 on, also raise `SCANNER_REDIS_POOL_MAX_ACTIVE` through `extraEnv`. |

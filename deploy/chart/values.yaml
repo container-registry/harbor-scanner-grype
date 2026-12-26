@@ -18,6 +18,10 @@ apiAuth:
   # -- Insecure, for tests only. Anyone who can reach the port can start scans and read reports. Cannot be combined with `apiAuth.existingSecret`.
   insecureDisabled: false
 
+tls:
+  # -- Name of a Secret of type `kubernetes.io/tls` with the certificate of the API. If empty, the API uses plain HTTP.
+  existingSecret: ""
+
 storeEncryption:
   # -- Name of a Secret with the key that encrypts registry credentials in Redis: 32 random bytes in base64. If empty, the chart generates it like the API key.
   existingSecret: ""

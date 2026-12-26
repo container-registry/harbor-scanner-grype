@@ -81,6 +81,20 @@ storeEncryption:
 The adapter reads the keys at start, so restart the pods after a change. Scans
 that are queued during a change of the encryption key fail.
 
+## Registering the scanner in Harbor
+
+The chart does not register the scanner. In Harbor, go to Administration,
+Interrogation Services, Scanners, and add a scanner:
+
+- Endpoint: `http://RELEASE-{{ .Name }}.NAMESPACE.svc:8080`, or `https` with
+  `tls.existingSecret`. The notes that `helm install` prints have the exact URL.
+- Authorization: `APIKey`, with the key from the Secret:
+
+```sh
+kubectl -n NAMESPACE get secret RELEASE-{{ .Name }}-api-key \
+  -o jsonpath='{.data.api-key}' | base64 -d
+```
+
 ## Verifying the chart signature
 
 Every released chart is signed keyless with Sigstore from the release workflow,

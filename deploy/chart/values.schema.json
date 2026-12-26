@@ -24,6 +24,11 @@
         "insecureDisabled": {"type": "boolean"}
       }
     },
+    "tls": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {"existingSecret": {"type": "string"}}
+    },
     "storeEncryption": {
       "type": "object",
       "additionalProperties": false,

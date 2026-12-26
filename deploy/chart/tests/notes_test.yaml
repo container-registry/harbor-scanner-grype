@@ -1,0 +1,43 @@
+---
+suite: notes
+release:
+  name: t
+  namespace: scan
+templates:
+  - NOTES.txt
+values:
+  - ../ci/default-values.yaml
+tests:
+  - it: says how to register the scanner, and how to read the key
+    set:
+      apiAuth.existingSecretKey: api.key
+    asserts:
+      - matchRegexRaw:
+          pattern: "about 250 MB"
+      - matchRegexRaw:
+          pattern: "Endpoint: +http://t-harbor-scanner-grype\\.scan\\.svc:8080\\n"
+      - matchRegexRaw:
+          pattern: "Authorization: +APIKey"
+      - matchRegexRaw:
+          pattern: "kubectl -n scan get secret grype-keys -o jsonpath='\\{\\.data\\.api\\\\\\.key\\}' \\| base64 -d\\n"
+      - matchRegexRaw:
+          pattern: "\\n  https://harbor\\.example\\.com\\n"
+      - notMatchRegexRaw:
+          pattern: "WARNING"
+
+  - it: warns about the insecure switches
+    set:
+      apiAuth: {existingSecret: "", insecureDisabled: true}
+      registry: {allowedURLs: [], insecureAllowAny: true}
+      tls.existingSecret: grype-tls
+    asserts:
+      - matchRegexRaw:
+          pattern: "Endpoint: +https://"
+      - matchRegexRaw:
+          pattern: "Authorization: +None"
+      - matchRegexRaw:
+          pattern: "WARNING: apiAuth"
+      - matchRegexRaw:
+          pattern: "WARNING: registry"
+      - notMatchRegexRaw:
+          pattern: "get secret"

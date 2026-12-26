@@ -81,6 +81,12 @@ back from here, so extraEnv cannot set one of them a second time.
 - name: SCANNER_API_AUTH_API_KEY_FILE
   value: /etc/harbor-scanner-grype/api-key
 {{- end }}
+{{- if .Values.tls.existingSecret }}
+- name: SCANNER_API_SERVER_TLS_CERTIFICATE
+  value: /etc/harbor-scanner-grype/tls.crt
+- name: SCANNER_API_SERVER_TLS_KEY
+  value: /etc/harbor-scanner-grype/tls.key
+{{- end }}
 - name: SCANNER_STORE_ENCRYPTION_KEY_FILE
   value: /etc/harbor-scanner-grype/store-key
 {{- if .Values.registry.insecureAllowAny }}
@@ -113,6 +119,10 @@ back from here, so extraEnv cannot set one of them a second time.
 
 {{- define "app.apiKeySecretName" -}}
 {{- .Values.apiAuth.existingSecret | default (printf "%s-api-key" (include "app.fullname" .)) -}}
+{{- end -}}
+
+{{- define "app.apiKeySecretKey" -}}
+{{- ternary .Values.apiAuth.existingSecretKey "api-key" (ne .Values.apiAuth.existingSecret "") -}}
 {{- end -}}
 
 {{- define "app.storeKeySecretName" -}}
