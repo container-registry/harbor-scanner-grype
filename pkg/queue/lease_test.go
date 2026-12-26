@@ -13,7 +13,10 @@ import (
 )
 
 func (q testQueue) consumer() *consumer {
-	return &consumer{stream: testStream, name: newID(), rdb: q.rdb, leaseDuration: time.Minute}
+	return &consumer{
+		stream: testStream, name: newID(), rdb: q.rdb, store: q.store,
+		registries: testRegistries, encryptionKey: testKey, leaseDuration: time.Minute,
+	}
 }
 
 // receive reads the next delivery as the consumer would.
