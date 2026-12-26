@@ -107,10 +107,7 @@ func assemble(ctx context.Context, config etc.Config, build etc.BuildInfo, rdb *
 		slots = append(slots, newSlot(config, rdb, store, grype.NewJobScanner(runner, store), encryptionKey))
 	}
 
-	scans := &intake{
-		Enqueuer: queue.NewEnqueuer(config.JobQueue, store, encryptionKey),
-		stopping: func() bool { return ctx.Err() != nil },
-	}
+	scans := newIntake(queue.NewEnqueuer(config.JobQueue, store, encryptionKey), func() bool { return ctx.Err() != nil })
 	handler, err := v1.NewHandler(v1.Options{
 		BuildInfo: build,
 		Scanner:   scanner,
