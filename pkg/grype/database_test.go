@@ -104,7 +104,7 @@ func TestRefreshDatabase_Failures(t *testing.T) {
 		runs []fakeRun
 		kind ErrorKind
 	}{
-		{"check fails", []fakeRun{{Args: "db check", Stderr: noHost, ExitCode: 1}}, ErrorRegistryUnreachable},
+		{"check fails", []fakeRun{{Args: "db check", Stderr: noHost, ExitCode: 1}}, ErrorDatabase},
 		{"check without an answer", []fakeRun{{Args: "db check", Stdout: writeFile(t, "{}")}}, ErrorIncompleteReport},
 		{"check without output", []fakeRun{{Args: "db check"}}, ErrorIncompleteReport},
 		{"update fails", []fakeRun{checkRun(t, "true"), {Args: "db update", ExitCode: 1}}, ErrorUnknown},
@@ -114,6 +114,28 @@ func TestRefreshDatabase_Failures(t *testing.T) {
 			r := newTestRunner(t, tc.runs...)
 			assert.Equal(t, tc.kind, scanError(t, r.refreshDatabase(t.Context())).Kind)
 			assertNoWorkspace(t, r)
+		})
+	}
+}
+
+// The reasons of a scan name the registry, which has no part in a download.
+func TestRunDatabaseCommand_DownloadFailures(t *testing.T) {
+	const prefix = "the vulnerability database cannot be downloaded: "
+	for stderr, reason := range map[string]string{
+		`Get "https://grype.anchore.io/databases/v6/latest.json": dial tcp: lookup grype.anchore.io: no such host`: prefix + "its host cannot be reached or does not work",
+		"unexpected status code 503 Service Unavailable":                                                           prefix + "its host cannot be reached or does not work",
+		"tls: failed to verify certificate: x509: certificate signed by unknown authority":                         prefix + "the TLS connection to its host failed",
+		"unexpected status code 429 Too Many Requests":                                                             prefix + "its host limits the number of requests",
+		"unexpected status code 403 Forbidden":                                                                     prefix + "its host refused the request",
+		"unexpected status code 404 Not Found":                                                                     prefix + "its host does not have it",
+		"no space left on device":                                                                                  "grype failed: no space left on device",
+	} {
+		t.Run(reason, func(t *testing.T) {
+			r := newTestRunner(t, fakeRun{Args: "db", Stderr: writeFile(t, "[0000] ERROR "+stderr+"\n"), ExitCode: 1})
+			for _, action := range []string{"check", "update"} {
+				_, err := r.runDatabaseCommand(t.Context(), newTestWorkspace(t), action)
+				assert.EqualError(t, err, reason)
+			}
 		})
 	}
 }

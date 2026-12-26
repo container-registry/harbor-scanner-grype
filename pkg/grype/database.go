@@ -165,7 +165,32 @@ func (r *Runner) runDatabaseCommand(ctx context.Context, w *workspace, action st
 		env:    r.databaseEnviron(),
 	})
 	if err != nil {
-		return out, failure(ctx, "grype", out, err, credentials{})
+		return out, downloadFailure(failure(ctx, "grype", out, err, credentials{}))
 	}
 	return out, nil
+}
+
+// downloadFailure replaces a reason that is about the registry of a scan. A
+// database command only talks to the host of the database.
+func downloadFailure(err error) error {
+	scanErr, ok := errors.AsType[*ScanError](err)
+	if !ok {
+		return err
+	}
+	var reason string
+	switch scanErr.Kind {
+	case ErrorRegistryUnreachable:
+		reason = "its host cannot be reached or does not work"
+	case ErrorTLS:
+		reason = "the TLS connection to its host failed"
+	case ErrorRateLimited:
+		reason = "its host limits the number of requests"
+	case ErrorUnauthorized:
+		reason = "its host refused the request"
+	case ErrorImageNotFound:
+		reason = "its host does not have it"
+	default:
+		return err
+	}
+	return &ScanError{ErrorDatabase, "the vulnerability database cannot be downloaded: " + reason}
 }
