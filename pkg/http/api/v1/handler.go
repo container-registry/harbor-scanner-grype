@@ -31,7 +31,9 @@ type DatabaseUpdatedAtFunc func(ctx context.Context) (time.Time, bool)
 // Options holds what the handler depends on. All fields are required, except
 // that BuildInfo may be empty.
 type Options struct {
-	BuildInfo         etc.BuildInfo
+	BuildInfo etc.BuildInfo
+	// Scanner is the scanner in the metadata, with the version of Grype.
+	Scanner           harbor.Scanner
 	Auth              etc.APIAuth
 	Registry          etc.Registry
 	Refusals          *api.RefusalLog
@@ -73,7 +75,7 @@ func (h *handler) publicRoutes() []route {
 // NewHandler returns the handler for all routes of the adapter.
 func NewHandler(options Options) (http.Handler, error) {
 	if options.Refusals == nil || options.Ready == nil || options.DatabaseUpdatedAt == nil ||
-		options.Enqueuer == nil || options.Store == nil {
+		options.Enqueuer == nil || options.Store == nil || options.Scanner.Version == "" {
 		return nil, errors.New("the API handler needs all of its options")
 	}
 	h := &handler{Options: options}
@@ -112,7 +114,7 @@ func (h *handler) getMetadata(res http.ResponseWriter, req *http.Request) {
 		harbor.MimeTypeDockerImageManifestV2.String(),
 	}
 	h.WriteJSON(res, harbor.ScannerAdapterMetadata{
-		Scanner: harbor.GetScannerMetadata(),
+		Scanner: h.Scanner,
 		Capabilities: []harbor.Capability{
 			{
 				Type:              harbor.CapabilityTypeVulnerability,

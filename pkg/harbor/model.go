@@ -4,7 +4,6 @@ package harbor
 import (
 	"encoding/json"
 	"fmt"
-	"os"
 	"strings"
 	"time"
 
@@ -192,14 +191,4 @@ type Capability struct {
 
 type CapabilityAttributes struct {
 	SBOMMediaTypes []MediaType `json:"sbom_media_types,omitempty"`
-}
-
-// GetScannerMetadata returns the scanner block for the metadata and reports.
-// The version comes from GRYPE_VERSION.
-func GetScannerMetadata() Scanner {
-	version, ok := os.LookupEnv("GRYPE_VERSION")
-	if !ok {
-		version = "Unknown"
-	}
-	return Scanner{Name: "Grype", Vendor: "Anchore", Version: version}
 }

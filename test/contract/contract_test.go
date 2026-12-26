@@ -86,9 +86,12 @@ func (s stubStore) Get(_ context.Context, key job.ScanJobKey) (*job.ScanJob, err
 
 const apiKey = "api-key-0123456789-0123456789-01"
 
+var testScanner = harbor.Scanner{Name: "Grype", Vendor: "Anchore", Version: "0.115.0"}
+
 func newHandler(t *testing.T, report harbor.ScanReport) http.Handler {
 	t.Helper()
 	handler, err := v1.NewHandler(v1.Options{
+		Scanner:           testScanner,
 		Auth:              etc.APIAuth{APIKey: apiKey},
 		Registry:          etc.Registry{AllowedURLs: []string{"https://harbor.example.com:443"}},
 		Refusals:          api.NewRefusalLog(),
@@ -144,7 +147,7 @@ func TestVulnerabilityReport(t *testing.T) {
 	report := harbor.ScanReport{
 		GeneratedAt: time.Now(),
 		Artifact:    harbor.Artifact{Repository: "library/mongo", Digest: "sha256:abc", MimeType: MimeTypeDockerArtifact},
-		Scanner:     harbor.GetScannerMetadata(),
+		Scanner:     testScanner,
 		Severity:    harbor.SevCritical,
 		Vulnerabilities: []harbor.VulnerabilityItem{{
 			ID: "CVE-2019-1111", Pkg: "openssl", Version: "2.0", FixVersion: "2.1", Status: "fixed",
@@ -180,7 +183,7 @@ func TestSBOMReport(t *testing.T) {
 			report := harbor.ScanReport{
 				GeneratedAt: time.Now(),
 				Artifact:    harbor.Artifact{Repository: "library/mongo", Digest: "sha256:abc"},
-				Scanner:     harbor.GetScannerMetadata(),
+				Scanner:     testScanner,
 				MediaType:   harbor.MediaType(mediaType),
 				SBOM:        map[string]any{"name": "mongo"},
 			}

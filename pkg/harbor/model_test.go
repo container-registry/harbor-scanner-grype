@@ -2,7 +2,6 @@ package harbor
 
 import (
 	"encoding/json"
-	"os"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -99,12 +98,4 @@ func TestScanReport_JSON(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, string(b), `"media_type":"application/spdx+json","sbom":{"spdxVersion":"SPDX-2.3"}`)
 	assert.NotContains(t, string(b), "severity")
-}
-
-func TestGetScannerMetadata(t *testing.T) {
-	t.Setenv("GRYPE_VERSION", "0.1.6")
-	assert.Equal(t, Scanner{Name: "Grype", Vendor: "Anchore", Version: "0.1.6"}, GetScannerMetadata())
-
-	require.NoError(t, os.Unsetenv("GRYPE_VERSION"))
-	assert.Equal(t, "Unknown", GetScannerMetadata().Version)
 }

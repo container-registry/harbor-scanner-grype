@@ -23,6 +23,7 @@ const testAPIKey = "api-key-0123456789-0123456789-01"
 func testOptions() Options {
 	return Options{
 		BuildInfo: etc.BuildInfo{Version: "1.2.3", Commit: "abcdef", Date: "2026-12-01"},
+		Scanner:   harbor.Scanner{Name: "Grype", Vendor: "Anchore", Version: "0.115.0"},
 		Auth:      etc.APIAuth{APIKey: testAPIKey},
 		Registry:  etc.Registry{AllowedURLs: []string{"https://harbor.example.com:443"}},
 		Refusals:  api.NewRefusalLog(),
@@ -79,6 +80,7 @@ func TestRoutes_NeedTheAPIKey(t *testing.T) {
 
 func TestNewHandler_RejectsIncompleteOptions(t *testing.T) {
 	for name, remove := range map[string]func(*Options){
+		"no version":        func(o *Options) { o.Scanner.Version = "" },
 		"no refusal log":    func(o *Options) { o.Refusals = nil },
 		"no readiness":      func(o *Options) { o.Ready = nil },
 		"no database time":  func(o *Options) { o.DatabaseUpdatedAt = nil },
@@ -104,7 +106,6 @@ func TestGetReady(t *testing.T) {
 }
 
 func TestGetMetadata(t *testing.T) {
-	t.Setenv("GRYPE_VERSION", "0.115.0")
 	recorder := serve(t, testOptions(), authorized(http.MethodGet, "/api/v1/metadata", ""))
 	require.Equal(t, http.StatusOK, recorder.Code)
 	assert.Equal(t, "application/vnd.scanner.adapter.metadata+json; version=1.0", recorder.Header().Get(api.HeaderContentType))
