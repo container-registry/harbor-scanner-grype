@@ -27,6 +27,7 @@ const (
 	errorUnreadableCredential = "scan credential could not be read; start the scan again"
 	errorRegistryNotAllowed   = "registry is not allowed"
 	errorRetryLimit           = "scan retry limit reached after interrupted or failed attempts"
+	errorInternal             = "the scan failed inside the adapter, see the adapter log"
 )
 
 // Scanner runs one scan job.
@@ -35,10 +36,25 @@ type Scanner interface {
 	// Failed if a retry cannot help. The job is Pending when Scan is called,
 	// and ctx carries the lease that the store requires.
 	//
-	// An error means that the scan was interrupted: the job stays in the queue
-	// and is tried again. The error is logged, so it must not contain the
-	// registry authorization of the request.
+	// After an error the job is tried again, up to maxAttempts times in all. An
+	// error with a Retryable method that returns false fails the job at once.
+	// Harbor shows the reason of the last error to the user if it is a UserError,
+	// and otherwise a fixed text. All errors are logged, so none of them may
+	// contain the registry authorization of the request.
 	Scan(ctx context.Context, key job.ScanJobKey, request harbor.ScanRequest) error
+}
+
+// UserError is an error of a Scanner with a reason that is made for the users of
+// Harbor. The reason must not contain a credential or internals of the adapter.
+type UserError interface {
+	error
+	UserReason() string
+}
+
+// retryableError is an error of a Scanner that knows if another attempt can help.
+type retryableError interface {
+	error
+	Retryable() bool
 }
 
 // consumer processes one delivery at a time.
@@ -84,18 +100,27 @@ func (c *consumer) process(ctx context.Context, msg redis.XMessage) error {
 		})
 	}
 	// A job that is already done only lacks its acknowledgement.
-	if scanJob.Status != job.Finished && scanJob.Status != job.Failed {
-		if err := c.scan(ctx, d, scanJob.Attempts); err != nil {
+	if !isDone(scanJob) {
+		if err := c.scan(ctx, d, scanJob); err != nil {
 			return err
 		}
 	}
 	return c.store.Acknowledge(ctx, d.Key, c.stream, workerGroup, msg.ID)
 }
 
+func isDone(scanJob *job.ScanJob) bool {
+	return scanJob.Status == job.Finished || scanJob.Status == job.Failed
+}
+
 // scan runs the scanner, or fails a job that must not run.
-func (c *consumer) scan(ctx context.Context, d *delivery, attempts int) error {
-	if attempts >= maxAttempts {
-		return c.store.UpdateStatus(ctx, d.Key, job.Failed, errorRetryLimit)
+func (c *consumer) scan(ctx context.Context, d *delivery, scanJob *job.ScanJob) error {
+	if scanJob.Attempts >= maxAttempts {
+		// The last attempt was interrupted, so the reason is from an earlier one.
+		reason := errorRetryLimit
+		if scanJob.Error != "" {
+			reason = gaveUp(scanJob.Error, scanJob.Attempts)
+		}
+		return c.store.UpdateStatus(ctx, d.Key, job.Failed, reason)
 	}
 	request, err := d.openRequest(c.encryptionKey)
 	if err != nil {
@@ -110,12 +135,51 @@ func (c *consumer) scan(ctx context.Context, d *delivery, attempts int) error {
 		return c.store.UpdateStatus(ctx, d.Key, job.Failed, errorRegistryNotAllowed)
 	}
 	// This counts the attempt before the scan, so that a scan which crashes the
-	// adapter also reaches the limit.
-	if err := c.store.UpdateStatus(ctx, d.Key, job.Pending); err != nil {
+	// adapter also reaches the limit. The reason of the attempt before is kept.
+	if err := c.store.UpdateStatus(ctx, d.Key, job.Pending, scanJob.Error); err != nil {
 		return err
 	}
 	if err := c.scanner.Scan(ctx, d.Key, request); err != nil {
-		return fmt.Errorf("scanning: %w", err)
+		return c.recordFailure(ctx, d.Key, err)
 	}
 	return ctx.Err()
+}
+
+// recordFailure stores why an attempt failed. It returns an error if the job
+// must be tried again, and nil if the job is now Failed.
+func (c *consumer) recordFailure(ctx context.Context, key job.ScanJobKey, scanErr error) error {
+	retry := fmt.Errorf("scanning: %w", scanErr)
+	if ctx.Err() != nil {
+		return retry // The attempt was interrupted, so its error is no reason.
+	}
+	scanJob, err := c.store.Get(ctx, key)
+	if err != nil {
+		return errors.Join(retry, err)
+	}
+	if scanJob == nil || isDone(scanJob) {
+		return retry // The next try quarantines or acknowledges the job.
+	}
+
+	reason := userReason(scanErr)
+	if known, ok := errors.AsType[retryableError](scanErr); !ok || known.Retryable() {
+		if scanJob.Attempts < maxAttempts {
+			return errors.Join(retry, c.store.UpdateStatus(ctx, key, job.Queued, reason))
+		}
+		reason = gaveUp(reason, scanJob.Attempts)
+	}
+	slog.Error("Scan failed", slog.String("scan_job", key.String()), slog.String("reason", reason),
+		slog.Any("error", scanErr))
+	return c.store.UpdateStatus(ctx, key, job.Failed, reason)
+}
+
+// userReason returns what the user may know about err.
+func userReason(err error) string {
+	if userErr, ok := errors.AsType[UserError](err); ok && userErr.UserReason() != "" {
+		return userErr.UserReason()
+	}
+	return errorInternal
+}
+
+func gaveUp(reason string, attempts int) string {
+	return fmt.Sprintf("%s (gave up after %d attempts)", reason, attempts)
 }

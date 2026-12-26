@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -103,8 +104,104 @@ func (q testQueue) changeEntry(t *testing.T, from, to string) {
 	}).Err())
 }
 
-func TestConsumer_GivesUpAfterThreeAttempts(t *testing.T) {
-	for name, result := range map[string]error{"error": errors.New("interrupted"), "no final status": nil} {
+func TestConsumer_KeepsTheLastReasonAfterThreeAttempts(t *testing.T) {
+	logs := captureLogs(t)
+	q := newTestQueue(t)
+	key := q.enqueue(t)
+	reasons := []string{"registry unreachable", "rate limited", "registry timed out"}
+	calls := 0
+	c := q.consumer()
+	c.scanner = scanFunc(func(context.Context, job.ScanJobKey, harbor.ScanRequest) error {
+		calls++
+		return scanError{reason: reasons[calls-1], retryable: true}
+	})
+	msg := q.receive(t, c)
+	for _, reason := range reasons[:2] {
+		require.ErrorContains(t, c.process(t.Context(), msg), reason)
+		q.requireJob(t, key, job.Queued, reason)
+		q.requirePending(t, 1)
+	}
+	require.NoError(t, c.process(t.Context(), msg))
+	assert.Equal(t, 3, calls)
+	q.requireJob(t, key, job.Failed, "registry timed out (gave up after 3 attempts)")
+	q.requirePending(t, 0)
+	assert.Contains(t, logs.String(), "registry timed out")
+	assert.NotContains(t, logs.String(), credential)
+}
+
+// An attempt that was cut off has no reason, so the one before it counts.
+func TestConsumer_KeepsTheReasonBeforeAnInterruptedAttempt(t *testing.T) {
+	q := newTestQueue(t)
+	key := q.enqueue(t)
+	c := q.consumer()
+	msg := q.receive(t, c)
+	c.scanner = scanFunc(func(context.Context, job.ScanJobKey, harbor.ScanRequest) error {
+		return scanError{reason: "registry unreachable", retryable: true}
+	})
+	require.Error(t, c.process(t.Context(), msg))
+
+	for range 2 {
+		ctx, cancel := context.WithCancel(t.Context())
+		c.scanner = scanFunc(func(ctx context.Context, _ job.ScanJobKey, _ harbor.ScanRequest) error {
+			cancel()
+			<-ctx.Done()
+			return scanError{reason: "killed"}
+		})
+		require.Error(t, c.process(ctx, msg))
+		q.requireJob(t, key, job.Pending, "registry unreachable")
+		q.requirePending(t, 1)
+	}
+	c.scanner = nil
+	require.NoError(t, c.process(t.Context(), msg))
+	q.requireJob(t, key, job.Failed, "registry unreachable (gave up after 3 attempts)")
+	q.requirePending(t, 0)
+}
+
+func TestConsumer_GivesUpWithoutAReason(t *testing.T) {
+	q := newTestQueue(t)
+	key := q.enqueue(t)
+	calls := 0
+	c := q.consumer()
+	c.scanner = scanFunc(func(context.Context, job.ScanJobKey, harbor.ScanRequest) error {
+		calls++
+		return nil // The job has no final status.
+	})
+	msg := q.receive(t, c)
+	for range 3 {
+		require.Error(t, c.process(t.Context(), msg))
+		q.requireJob(t, key, job.Pending, "")
+		q.requirePending(t, 1)
+	}
+	require.NoError(t, c.process(t.Context(), msg))
+	assert.Equal(t, 3, calls)
+	q.requireJob(t, key, job.Failed, errorRetryLimit)
+	q.requirePending(t, 0)
+}
+
+type scanError struct {
+	reason    string
+	retryable bool
+}
+
+func (e scanError) Error() string      { return "internal detail: " + e.reason }
+func (e scanError) UserReason() string { return e.reason }
+func (e scanError) Retryable() bool    { return e.retryable }
+
+// permanentError has no reason for the user.
+type permanentError struct{ error }
+
+func (permanentError) Retryable() bool { return false }
+
+func TestConsumer_DoesNotRetryAPermanentError(t *testing.T) {
+	notFound := scanError{reason: "image not found"}
+	for name, tt := range map[string]struct {
+		err      error
+		expected string
+	}{
+		"with a reason": {notFound, "image not found"},
+		"wrapped":       {fmt.Errorf("redis://10.0.0.1: %w", notFound), "image not found"},
+		"internal":      {permanentError{errors.New("redis://10.0.0.1")}, errorInternal},
+	} {
 		t.Run(name, func(t *testing.T) {
 			q := newTestQueue(t)
 			key := q.enqueue(t)
@@ -112,18 +209,37 @@ func TestConsumer_GivesUpAfterThreeAttempts(t *testing.T) {
 			c := q.consumer()
 			c.scanner = scanFunc(func(context.Context, job.ScanJobKey, harbor.ScanRequest) error {
 				calls++
-				return result
+				return tt.err
 			})
-			msg := q.receive(t, c)
-			for range 3 {
-				require.Error(t, c.process(t.Context(), msg))
-				q.requireJob(t, key, job.Pending, "")
-				q.requirePending(t, 1)
-			}
-			require.NoError(t, c.process(t.Context(), msg))
-			assert.Equal(t, 3, calls)
-			q.requireJob(t, key, job.Failed, errorRetryLimit)
+			require.NoError(t, c.process(t.Context(), q.receive(t, c)))
+			assert.Equal(t, 1, calls)
+			q.requireJob(t, key, job.Failed, tt.expected)
 			q.requirePending(t, 0)
+		})
+	}
+}
+
+// The user gets a fixed text, and the log has the error.
+func TestConsumer_HidesInternalErrorsFromTheUser(t *testing.T) {
+	const internal = "the scan failed inside the adapter, see the adapter log"
+	for name, err := range map[string]error{
+		"no reason":    errors.New("dial tcp 10.0.0.1:6379: connection refused"),
+		"empty reason": fmt.Errorf("dial tcp 10.0.0.1:6379: %w", scanError{retryable: true}),
+	} {
+		t.Run(name, func(t *testing.T) {
+			q := newTestQueue(t)
+			key := q.enqueue(t)
+			c := q.consumer()
+			c.scanner = scanFunc(func(context.Context, job.ScanJobKey, harbor.ScanRequest) error { return err })
+			msg := q.receive(t, c)
+			for range 2 {
+				require.ErrorContains(t, c.process(t.Context(), msg), "10.0.0.1", "the worker logs this error")
+				q.requireJob(t, key, job.Queued, internal)
+			}
+			logs := captureLogs(t)
+			require.NoError(t, c.process(t.Context(), msg))
+			q.requireJob(t, key, job.Failed, internal+" (gave up after 3 attempts)")
+			assert.Contains(t, logs.String(), "10.0.0.1")
 		})
 	}
 }
