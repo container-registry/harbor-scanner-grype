@@ -27,10 +27,46 @@ type vulnerabilityList struct {
 	index map[itemKey]int
 }
 
-// add adds a match. Of several matches with the same key it keeps one with a
-// fix, and among equals the most severe one.
+// attributeAdvisory names the vendor attribute with the original id of a finding
+// that is reported under its CVE id.
+const attributeAdvisory = "advisory_id"
+
+// add adds the items of a match. Harbor allowlists work on CVE ids, so an
+// advisory such as a GHSA or an ELSA is reported as the CVEs that it covers. The
+// option --by-cve of Grype keeps only one of them.
 func (l *vulnerabilityList) add(m match) {
-	item := newItem(m)
+	advisory := m.Vulnerability
+	if isCVE(advisory.ID) {
+		l.addItem(newItem(m, advisory.ID, append([]vulnerability{advisory}, m.RelatedVulnerabilities...)))
+		return
+	}
+	var cves []vulnerability
+	for _, related := range m.RelatedVulnerabilities {
+		if isCVE(related.ID) && !slices.ContainsFunc(cves, func(v vulnerability) bool { return v.ID == related.ID }) {
+			cves = append(cves, related)
+		}
+	}
+	if len(cves) == 0 {
+		l.addItem(newItem(m, advisory.ID, append([]vulnerability{advisory}, m.RelatedVulnerabilities...)))
+		return
+	}
+	for _, cve := range cves {
+		entries := []vulnerability{advisory, cve}
+		if len(cves) > 1 {
+			// The text and the score of the advisory are not about one CVE.
+			entries = []vulnerability{cve, advisory}
+		}
+		item := newItem(m, cve.ID, entries)
+		item.VendorAttributes = map[string]any{attributeAdvisory: advisory.ID}
+		l.addItem(item)
+	}
+}
+
+func isCVE(id string) bool { return strings.HasPrefix(id, "CVE-") }
+
+// addItem keeps, of several items with the same key, one with a fix, and among
+// equals the most severe one.
+func (l *vulnerabilityList) addItem(item harbor.VulnerabilityItem) {
 	key := itemKey{item.ID, item.Pkg, item.Version}
 	i, ok := l.index[key]
 	if !ok {
@@ -64,11 +100,12 @@ func (l *vulnerabilityList) report(artifact harbor.Artifact, scanner harbor.Scan
 	}
 }
 
-func newItem(m match) harbor.VulnerabilityItem {
-	// The data of a distribution can lack what the related entry of the NVD has.
-	entries := append([]vulnerability{m.Vulnerability}, m.RelatedVulnerabilities...)
+// newItem takes the description, the score and the CWE ids from the first of the
+// entries that has them. The data of a distribution often lacks what the related
+// entry of the NVD has.
+func newItem(m match, id string, entries []vulnerability) harbor.VulnerabilityItem {
 	item := harbor.VulnerabilityItem{
-		ID:            m.Vulnerability.ID,
+		ID:            id,
 		Pkg:           m.Artifact.Name,
 		Version:       m.Artifact.Version,
 		Status:        m.Vulnerability.Fix.State,

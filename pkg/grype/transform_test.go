@@ -74,13 +74,39 @@ func TestTransform_LanguagePackage(t *testing.T) {
 		"artifact": {"name": "glob", "version": "10.4.2", "type": "npm"}}`)
 	score := float32(7.1)
 	assert.Equal(t, []harbor.VulnerabilityItem{{
-		ID: "GHSA-5j98-mcp5-4vw2", Pkg: "glob", Version: "10.4.2", Status: "fixed", FixVersion: "10.5.0, 11.1.0",
+		ID: "CVE-2025-64756", Pkg: "glob", Version: "10.4.2", Status: "fixed", FixVersion: "10.5.0, 11.1.0",
 		Severity: harbor.SevHigh, Description: "from the NVD",
-		Links:         []string{"https://github.com/advisories/GHSA-5j98-mcp5-4vw2", "https://example.com/1"},
-		PreferredCVSS: &harbor.CVSSDetails{ScoreV3: &score, VectorV3: "first"},
-		CweIDs:        []string{"CWE-78", "CWE-79"},
+		Links:            []string{"https://github.com/advisories/GHSA-5j98-mcp5-4vw2", "https://example.com/1"},
+		PreferredCVSS:    &harbor.CVSSDetails{ScoreV3: &score, VectorV3: "first"},
+		CweIDs:           []string{"CWE-78", "CWE-79"},
+		VendorAttributes: map[string]any{"advisory_id": "GHSA-5j98-mcp5-4vw2"},
 	}}, report.Vulnerabilities)
 	assert.Equal(t, harbor.SevHigh, report.Severity)
+}
+
+func TestTransform_AdvisoryWithoutCVE(t *testing.T) {
+	report := transform(t, `{"vulnerability": {"id": "GHSA-1", "severity": "Low"}, "relatedVulnerabilities": [{"id": "GO-2024-1"}]}`)
+	require.Len(t, report.Vulnerabilities, 1)
+	assert.Equal(t, "GHSA-1", report.Vulnerabilities[0].ID)
+	assert.Nil(t, report.Vulnerabilities[0].VendorAttributes)
+}
+
+// One advisory of Oracle or Amazon Linux can cover hundreds of CVEs.
+func TestTransform_AdvisoryWithSeveralCVEs(t *testing.T) {
+	report := transform(t, `{"vulnerability": {"id": "ELSA-2024-1607", "severity": "High", "description": "kernel update",
+		"dataSource": "https://linux.oracle.com/errata/ELSA-2024-1607.html", "fix": {"versions": ["2"], "state": "fixed"}},
+		"relatedVulnerabilities": [{"id": "CVE-1", "severity": "Low", "description": "one"}, {"id": "CVE-2"}, {"id": "CVE-1"}],
+		"artifact": {"name": "kernel", "version": "1"}}`,
+		// The same CVE from a second advisory stays one item.
+		`{"vulnerability": {"id": "GHSA-1", "severity": "High"}, "relatedVulnerabilities": [{"id": "CVE-2"}], "artifact": {"name": "kernel", "version": "1"}}`)
+	item := harbor.VulnerabilityItem{
+		ID: "CVE-1", Pkg: "kernel", Version: "1", Status: "fixed", FixVersion: "2", Severity: harbor.SevHigh, Description: "one",
+		Links:            []string{"https://linux.oracle.com/errata/ELSA-2024-1607.html"},
+		VendorAttributes: map[string]any{"advisory_id": "ELSA-2024-1607"},
+	}
+	second := item
+	second.ID, second.Description = "CVE-2", "kernel update"
+	assert.Equal(t, []harbor.VulnerabilityItem{item, second}, report.Vulnerabilities)
 }
 
 func TestTransform_OnlyCVSS4(t *testing.T) {
