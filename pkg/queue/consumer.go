@@ -61,7 +61,7 @@ func (c *consumer) process(ctx context.Context, msg redis.XMessage) error {
 	payload, _ := msg.Values["job"].(string)
 	d, err := decodeDelivery(payload)
 	if err != nil {
-		return c.quarantine(ctx, msg, err.Error())
+		return c.quarantine(ctx, msg.ID, quarantinedDelivery{Reason: err.Error()})
 	}
 
 	ctx, release, err := c.acquireLease(ctx, msg.ID)
@@ -79,7 +79,9 @@ func (c *consumer) process(ctx context.Context, msg redis.XMessage) error {
 	}
 	if scanJob == nil {
 		// A queued job has no expiry, so its key was evicted or deleted.
-		return c.quarantine(ctx, msg, "no job for scan "+d.Key.ID)
+		return c.quarantine(ctx, msg.ID, quarantinedDelivery{
+			Reason: "no job for scan " + d.Key.ID, Scan: &d.Key, Artifact: &d.Request.Artifact,
+		})
 	}
 	// A job that is already done only lacks its acknowledgement.
 	if scanJob.Status != job.Finished && scanJob.Status != job.Failed {

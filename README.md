@@ -98,9 +98,10 @@ redis+sentinel://user:password@host1:port1,host2:port2/monitor-name/db-number
 Reserved characters in the password must be percent-encoded.
 
 Registry credentials are encrypted before they go to Redis, and they are kept there only while a scan is queued or
-running. There is one exception: a queue entry that no worker can process, for example because its job was evicted
-from Redis, moves to a quarantine hash for inspection. It stays there, with the credential still encrypted, until
-somebody deletes it. The hash is the queue namespace followed by `:stream:v1:scan_artifact:quarantine`.
+running. A queue entry that no worker can process, for example because its job was evicted from Redis, moves to a
+quarantine hash for inspection. The entry there has no credential. It holds the reason and, if the queue entry could be
+decoded, the scan ID, the report type and the image. Redis deletes the hash 7 days after the last entry was added. The
+hash is the queue namespace followed by `:stream:v1:scan_artifact:quarantine`.
 
 ### Insecure switches
 
