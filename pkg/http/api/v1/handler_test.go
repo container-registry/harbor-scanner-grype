@@ -24,11 +24,13 @@ func testOptions() Options {
 	return Options{
 		BuildInfo: etc.BuildInfo{Version: "1.2.3", Commit: "abcdef", Date: "2026-12-01"},
 		Auth:      etc.APIAuth{APIKey: testAPIKey},
+		Registry:  etc.Registry{AllowedURLs: []string{"https://harbor.example.com:443"}},
 		Refusals:  api.NewRefusalLog(),
 		Ready:     func(context.Context) error { return nil },
 		DatabaseUpdatedAt: func(context.Context) (time.Time, bool) {
 			return time.Date(2026, 12, 2, 1, 0, 0, 0, time.FixedZone("CET", 3600)), true
 		},
+		Enqueuer: &stubEnqueuer{id: "job-1"},
 	}
 }
 
@@ -79,6 +81,7 @@ func TestNewHandler_RejectsIncompleteOptions(t *testing.T) {
 		"no refusal log":    func(o *Options) { o.Refusals = nil },
 		"no readiness":      func(o *Options) { o.Ready = nil },
 		"no database time":  func(o *Options) { o.DatabaseUpdatedAt = nil },
+		"no enqueuer":       func(o *Options) { o.Enqueuer = nil },
 		"no authentication": func(o *Options) { o.Auth = etc.APIAuth{} },
 	} {
 		t.Run(name, func(t *testing.T) {

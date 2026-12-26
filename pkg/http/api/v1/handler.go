@@ -32,9 +32,11 @@ type DatabaseUpdatedAtFunc func(ctx context.Context) (time.Time, bool)
 type Options struct {
 	BuildInfo         etc.BuildInfo
 	Auth              etc.APIAuth
+	Registry          etc.Registry
 	Refusals          *api.RefusalLog
 	Ready             ReadyFunc
 	DatabaseUpdatedAt DatabaseUpdatedAtFunc
+	Enqueuer          Enqueuer
 }
 
 type handler struct {
@@ -51,6 +53,7 @@ type route struct {
 func (h *handler) apiRoutes() []route {
 	return []route{
 		{"GET /api/v1/metadata", h.getMetadata},
+		{"POST /api/v1/scan", h.acceptScanRequest},
 		// Without the key, an unknown path looks like any other.
 		{"/api/v1/", http.NotFound},
 	}
@@ -66,7 +69,7 @@ func (h *handler) publicRoutes() []route {
 
 // NewHandler returns the handler for all routes of the adapter.
 func NewHandler(options Options) (http.Handler, error) {
-	if options.Refusals == nil || options.Ready == nil || options.DatabaseUpdatedAt == nil {
+	if options.Refusals == nil || options.Ready == nil || options.DatabaseUpdatedAt == nil || options.Enqueuer == nil {
 		return nil, errors.New("the API handler needs all of its options")
 	}
 	h := &handler{Options: options}
