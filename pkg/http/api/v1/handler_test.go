@@ -31,6 +31,7 @@ func testOptions() Options {
 			return time.Date(2026, 12, 2, 1, 0, 0, 0, time.FixedZone("CET", 3600)), true
 		},
 		Enqueuer: &stubEnqueuer{id: "job-1"},
+		Store:    &stubStore{},
 	}
 }
 
@@ -82,6 +83,7 @@ func TestNewHandler_RejectsIncompleteOptions(t *testing.T) {
 		"no readiness":      func(o *Options) { o.Ready = nil },
 		"no database time":  func(o *Options) { o.DatabaseUpdatedAt = nil },
 		"no enqueuer":       func(o *Options) { o.Enqueuer = nil },
+		"no store":          func(o *Options) { o.Store = nil },
 		"no authentication": func(o *Options) { o.Auth = etc.APIAuth{} },
 	} {
 		t.Run(name, func(t *testing.T) {

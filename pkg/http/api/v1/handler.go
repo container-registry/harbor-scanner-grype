@@ -12,6 +12,7 @@ import (
 	"github.com/container-registry/harbor-scanner-grype/pkg/etc"
 	"github.com/container-registry/harbor-scanner-grype/pkg/harbor"
 	"github.com/container-registry/harbor-scanner-grype/pkg/http/api"
+	"github.com/container-registry/harbor-scanner-grype/pkg/persistence"
 )
 
 const (
@@ -37,6 +38,7 @@ type Options struct {
 	Ready             ReadyFunc
 	DatabaseUpdatedAt DatabaseUpdatedAtFunc
 	Enqueuer          Enqueuer
+	Store             persistence.Store
 }
 
 type handler struct {
@@ -54,6 +56,7 @@ func (h *handler) apiRoutes() []route {
 	return []route{
 		{"GET /api/v1/metadata", h.getMetadata},
 		{"POST /api/v1/scan", h.acceptScanRequest},
+		{"GET /api/v1/scan/{id}/report", h.getScanReport},
 		// Without the key, an unknown path looks like any other.
 		{"/api/v1/", http.NotFound},
 	}
@@ -69,7 +72,8 @@ func (h *handler) publicRoutes() []route {
 
 // NewHandler returns the handler for all routes of the adapter.
 func NewHandler(options Options) (http.Handler, error) {
-	if options.Refusals == nil || options.Ready == nil || options.DatabaseUpdatedAt == nil || options.Enqueuer == nil {
+	if options.Refusals == nil || options.Ready == nil || options.DatabaseUpdatedAt == nil ||
+		options.Enqueuer == nil || options.Store == nil {
 		return nil, errors.New("the API handler needs all of its options")
 	}
 	h := &handler{Options: options}
