@@ -3,8 +3,8 @@
 #
 # Every choice below is deliberate; see the comment above it before changing it.
 
-ARG BASE_IMAGE=gcr.io/distroless/static-debian12:nonroot
-ARG BASE_IMAGE_DIGEST=sha256:1b7b9f0f0e0a1d2155f531db587cc48ec26aaf97ab64364225f5bf18a054e66a
+ARG BASE_IMAGE=gcr.io/distroless/static-debian13:nonroot
+ARG BASE_IMAGE_DIGEST=sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
 
 # Runs on the native runner too: it only downloads and unpacks for TARGETARCH.
 # The digest is the one of the image index. Both golang lines need the same one.
