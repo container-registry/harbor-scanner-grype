@@ -20,7 +20,9 @@ type match struct {
 }
 
 type vulnerability struct {
-	ID          string
+	ID string
+	// Namespace starts with the name of the database that the entry is from.
+	Namespace   string
 	DataSource  string
 	Severity    string
 	Description string
