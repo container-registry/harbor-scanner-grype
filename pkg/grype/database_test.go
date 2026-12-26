@@ -199,6 +199,25 @@ func TestCheckDatabase_NotValid(t *testing.T) {
 	require.Error(t, r.checkDatabase(t.Context(), newTestWorkspace(t)))
 }
 
+// A stop can end Grype after its answer. That says nothing about the database.
+func TestCheckDatabase_Canceled(t *testing.T) {
+	run := statusRun(t, validStatus, 0)
+	run.Hang = true
+	r := newTestRunner(t, run)
+	r.databaseBuiltAt.Store(&testBuiltAt)
+	w := newTestWorkspace(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- r.checkDatabase(ctx, w) }()
+	// The fake program writes this file after its answer.
+	require.Eventually(t, func() bool { return fileExists(r.config.Binary + ".json.child") }, 10*time.Second, 5*time.Millisecond)
+	cancel()
+	require.Error(t, <-done)
+	_, ok := r.DatabaseBuiltAt(t.Context())
+	assert.True(t, ok)
+}
+
 // Without the host of the database, a database from before the start is used.
 func TestUpdateDatabase_ReadsTheStateFirst(t *testing.T) {
 	noHost := writeFile(t, "[0000] ERROR unable to check for vulnerability database update: no such host\n")

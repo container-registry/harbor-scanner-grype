@@ -135,6 +135,10 @@ func (r *Runner) checkDatabase(ctx context.Context, w *workspace) error {
 	if err != nil {
 		return err
 	}
+	if runErr != nil && ctx.Err() != nil {
+		// Grype was stopped, which says nothing about the database.
+		return runErr
+	}
 	// Grype also tells the build time of a damaged database. Only one that is just
 	// too old may keep it, because the readiness check compares the age itself.
 	usable := status.Valid && runErr == nil
