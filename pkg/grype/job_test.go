@@ -143,3 +143,11 @@ func TestJobScanner_KeepsInternalErrorsInternal(t *testing.T) {
 	requireUserReason(t, err, "")
 	assert.Empty(t, store.writes)
 }
+
+func TestJobScanner_HidesThePathOfAMissingProgram(t *testing.T) {
+	r := newTestRunner(t, scanRuns(t)...)
+	r.config.SyftBinary = "/does/not/exist/syft"
+	store := &fakeStore{}
+	require.NoError(t, NewJobScanner(r, store).Scan(t.Context(), vulnerabilityKey, vulnerabilityAndSBOMRequest()))
+	assert.Equal(t, []string{"Failed: the scanner program could not be run, see the adapter log"}, store.writes)
+}

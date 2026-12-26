@@ -3,8 +3,11 @@ package grype
 import (
 	"context"
 	"errors"
+	"fmt"
+	"os"
 	"os/exec"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -68,13 +71,49 @@ func TestFailure_Reasons(t *testing.T) {
 	err := failure(t.Context(), "grype", output{stderr: writeFile(t, "[0000] ERROR failed to load vulnerability db: the vulnerability database was built 18 hours ago (max allowed age is 1 hour)\n")}, errors.New("x"), credentials{})
 	require.EqualError(t, err, "the vulnerability database cannot be used: the vulnerability database was built 18 hours ago (max allowed age is 1 hour)")
 
-	err = failure(t.Context(), "syft", output{stderr: "/does/not/exist"}, errors.New("no such file"), credentials{})
-	require.EqualError(t, err, "syft failed: no such file")
-
 	long := "[0000]  WARN first\n[0000] ERROR a\n\tb " + strings.Repeat("ä", maxDetail)
 	err = failure(t.Context(), "syft", output{stderr: writeFile(t, long)}, errors.New("x"), credentials{})
 	assert.True(t, strings.HasPrefix(err.Error(), "syft failed: a b ää"), err.Error())
 	assert.Less(t, len(err.Error()), maxDetail+50)
+}
+
+// Without diagnostics there is only an error of the adapter. It can have a local
+// path, so it goes to the log and not to the user.
+func TestFailure_WithoutDiagnostics(t *testing.T) {
+	const notRun = "the scanner program could not be run, see the adapter log"
+	_, noFile := createFile("/does/not/exist/syft.out")
+	require.Error(t, noFile)
+	noProgram := exec.Command("/does/not/exist/syft").Run()
+	require.Error(t, noProgram)
+	exit1 := exec.Command("/bin/sh", "-c", "exit 1").Run()
+	require.Error(t, exit1)
+	pathError := func(errno syscall.Errno) error {
+		return fmt.Errorf("creating an output file: %w", &os.PathError{Op: "open", Path: "/does/not/exist", Err: errno})
+	}
+	testCases := map[string]struct {
+		err       error
+		reason    string
+		retryable bool
+	}{
+		"no output file": {noFile, notRun, false},
+		"no program":     {noProgram, notRun, false},
+		"not executable": {&os.PathError{Op: "fork/exec", Path: "/does/not/exist", Err: syscall.EACCES}, notRun, false},
+		"disk full":      {pathError(syscall.ENOSPC), notRun, true},
+		"no process":     {&os.PathError{Op: "fork/exec", Path: "/does/not/exist", Err: syscall.EAGAIN}, notRun, true},
+		"no message":     {exit1, "syft failed without a message, see the adapter log", false},
+	}
+	for name, tc := range testCases {
+		for stderr, path := range map[string]string{"empty": writeFile(t, " \n"), "missing": "/does/not/exist/syft.err"} {
+			t.Run(name+", diagnostics "+stderr, func(t *testing.T) {
+				logs := captureLogs(t)
+				err := scanError(t, failure(t.Context(), "syft", output{stderr: path}, tc.err, testCredentials))
+				assert.Equal(t, tc.reason, err.UserReason())
+				assert.Equal(t, tc.retryable, err.Retryable())
+				assert.Contains(t, logs.String(), tc.err.Error())
+				assert.Contains(t, logs.String(), "tool=syft")
+			})
+		}
+	}
 }
 
 func TestFailure_Ended(t *testing.T) {

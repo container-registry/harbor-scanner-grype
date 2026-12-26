@@ -1,9 +1,7 @@
 package grype
 
 import (
-	"bytes"
 	"context"
-	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -134,10 +132,7 @@ func TestScan_CanceledByTheCaller(t *testing.T) {
 }
 
 func TestScan_DebugMode(t *testing.T) {
-	var log bytes.Buffer
-	previous := slog.Default()
-	t.Cleanup(func() { slog.SetDefault(previous) })
-	slog.SetDefault(slog.New(slog.NewTextHandler(&log, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	log := captureLogs(t)
 
 	stderr := writeFile(t, "[0000] DEBUG login robot$scan p@ss/w0rd\n")
 	r := newTestRunner(t, scanRuns(t, fakeRun{Args: "scan", Stdout: "testdata/syft-debian.json", Stderr: stderr})...)

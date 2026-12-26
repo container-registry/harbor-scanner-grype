@@ -6,11 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/url"
 	"os"
 	"os/exec"
 	"regexp"
 	"strings"
+	"syscall"
 )
 
 // ErrorKind is the class of a failed scan.
@@ -28,6 +30,8 @@ const (
 	ErrorTimeout             ErrorKind = "timeout"
 	ErrorOutOfMemory         ErrorKind = "out of memory"
 	ErrorIncompleteReport    ErrorKind = "incomplete report"
+	ErrorNotRun              ErrorKind = "program not run"
+	ErrorNoResources         ErrorKind = "no resources to run the program"
 	ErrorUnknown             ErrorKind = "unknown"
 )
 
@@ -46,7 +50,7 @@ func (e *ScanError) UserReason() string { return e.Reason }
 // Retryable reports whether the same scan can succeed a moment later.
 func (e *ScanError) Retryable() bool {
 	switch e.Kind {
-	case ErrorRegistryUnreachable, ErrorRateLimited, ErrorIncompleteReport:
+	case ErrorRegistryUnreachable, ErrorRateLimited, ErrorIncompleteReport, ErrorNoResources:
 		return true
 	default:
 		return false
@@ -87,9 +91,26 @@ func failure(ctx context.Context, tool string, out output, err error, secrets cr
 	}
 	detail = strings.Join(strings.Fields(detail), " ")
 	if detail == "" {
-		detail = err.Error()
+		return withoutDiagnostics(tool, err, readErr)
 	}
 	return &ScanError{ErrorUnknown, fmt.Sprintf("%s failed: %s", tool, truncate(secrets.redact(detail), maxDetail))}
+}
+
+// withoutDiagnostics returns the error for a command that has not written why it
+// failed. What is known can have a local path in it, so it is only logged.
+func withoutDiagnostics(tool string, err, readErr error) *ScanError {
+	slog.Error("Running a scanner failed", slog.String("tool", tool), slog.Any("err", err),
+		slog.Any("diagnostics_err", readErr))
+	if _, ok := errors.AsType[*exec.ExitError](err); ok {
+		return &ScanError{ErrorUnknown, tool + " failed without a message, see the adapter log"}
+	}
+	kind := ErrorNotRun
+	for _, temporary := range []error{syscall.EAGAIN, syscall.ENOMEM, syscall.EMFILE, syscall.ENFILE, syscall.ENOSPC} {
+		if errors.Is(err, temporary) {
+			kind = ErrorNoResources
+		}
+	}
+	return &ScanError{kind, "the scanner program could not be run, see the adapter log"}
 }
 
 // classify reads the diagnostics of Syft or Grype. The markers cannot occur in
