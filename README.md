@@ -27,7 +27,8 @@ if it cannot reach Redis or run Grype at start.
 | `/probe/ready` | 200 if Redis delivers scans and the vulnerability database is not too old, else 503. The reason is in the log. |
 
 The first start downloads the vulnerability database, and the adapter is not ready until that is done. With
-`SCANNER_GRYPE_OFFLINE=true` it becomes ready within a minute after a database is in the cache directory.
+`SCANNER_GRYPE_OFFLINE=true` it becomes ready within a minute after a database is in the cache directory. A later start
+uses the database that is already there while it looks for a newer one.
 
 ### Without a usable database
 
@@ -40,19 +41,40 @@ Harbor users notice depends on what the platform does with an adapter that is no
 - Without such a platform, requests still arrive, and the adapter accepts them. A vulnerability scan fails with the
   reason that the database cannot be used, and an SBOM scan works. While a database is being downloaded, all scans wait.
 
-This describes the program. Running without a usable database has not been tried with Harbor yet, neither in Kubernetes
-nor without it.
+The second case has been tried with Harbor, with no database and with one that was too old. Kubernetes has not been
+tried yet, so the first case describes the program only.
 
 ### Stopping
 
-On SIGTERM or SIGINT the adapter refuses new scans with status 503 and gives running scans up to 20 seconds. Reports,
-metadata and the probes stay available during that time, and until 6 seconds after the end of the last scan, because
-Harbor asks for a report every 5 seconds. Then the API closes, and open requests get up to 3 seconds. The whole stop
-takes up to 29 seconds, so give the container at least 30 seconds before it is killed.
+From SIGTERM or SIGINT on, the adapter refuses new scans with status 503. Running scans get up to 20 seconds to end.
+Reports, metadata and the probes stay available during that time and for 6 seconds after the end of the last scan.
+Harbor asks for a report every 5 seconds, so its next request still gets the result. Then the API closes, and open
+requests get up to 3 seconds. If no scan is running and none has just ended, the adapter stops at once.
 
-A scan that needs longer than the 20 seconds is canceled. It stays in the queue, and an adapter runs it again about a
-minute later. The canceled run counts as one of the three attempts of the scan. A second signal ends the program at
-once.
+The longest stop takes 29 seconds. Give the container at least 40 seconds before it is killed, because the default of
+Docker and Podman is only 10. In a Compose file this is `stop_grace_period: 40s`. A restart from the command line does
+not read the Compose file, so give it the time there: `podman restart -t 40`. The Helm chart sets 40 seconds.
+
+A scan that needs more than the 20 seconds is canceled, and the adapter runs it again after its start. Harbor asks for
+the report every 5 seconds. If the adapter is back before Harbor finds it away, Harbor gets the result of the second
+run. If Harbor cannot reach the adapter while it waits, it fails the scan and deletes the robot account of that scan.
+The second run then cannot pull the image, so start the scan again in Harbor.
+
+A second signal ends the program at once.
+
+### Memory
+
+The adapter, Syft and Grype run in one container. Scans of `node:20`, an image with about 5700 findings, needed up to
+666 MiB, one scan at a time. With a memory limit of 1 GiB 4 of 4 scans worked, with 768 MiB 1 of 2, and with 512 MiB
+none. Plan for at least 1 GiB, and more for larger images or a higher `SCANNER_JOB_QUEUE_WORKER_CONCURRENCY`. The Helm
+chart requests 1 GiB and sets a limit of 2 GiB.
+
+The files of the database fill the file cache, so a graph of the container memory often shows a value close to the
+limit. The numbers above leave that cache out.
+
+If Syft or Grype is killed, the scan fails with a reason that names memory. If the whole adapter is killed during a
+scan, it tries the scan again after the restart. A scan that still fails has a reason that says how often the adapter
+stopped, and that it was restarted or ran out of memory.
 
 ## Configuration
 
@@ -200,6 +222,11 @@ prints for the same image, for example with Oracle Linux and Amazon Linux.
 
 Harbor shows the severity Negligible as None, in its summary and in the list of vulnerabilities. An image with such
 findings is therefore not free of vulnerabilities.
+
+The CVSS3 column of Harbor shows the score and the database that the score comes from, such as `nvd`, `github` or
+`debian`. It is empty for a vulnerability without a score of CVSS version 3. Findings that Harbor stored from a build of
+the adapter without this score keep an empty column, also after a new scan. To fill it, delete the scanner in Harbor,
+register it again and repeat the scans. The results that Harbor has from this scanner are lost with that.
 
 A scan fails with a reason, and does not show an image without vulnerabilities, in these cases:
 
