@@ -52,12 +52,15 @@ func (k ScanJobKey) String() string {
 
 // ScanJob is the stored state of one scan and, once finished, its report.
 type ScanJob struct {
-	FinishedAt time.Time         `json:"finished_at,omitzero"`
-	Attempts   int               `json:"attempts,omitempty"`
-	Key        ScanJobKey        `json:"key"`
-	Status     ScanJobStatus     `json:"status"`
-	Error      string            `json:"error"`
-	Report     harbor.ScanReport `json:"report"`
+	FinishedAt time.Time `json:"finished_at,omitzero"`
+	Attempts   int       `json:"attempts,omitempty"`
+	// Interrupted counts the attempts that ended without a result and were
+	// followed by another one.
+	Interrupted int               `json:"interrupted,omitempty"`
+	Key         ScanJobKey        `json:"key"`
+	Status      ScanJobStatus     `json:"status"`
+	Error       string            `json:"error"`
+	Report      harbor.ScanReport `json:"report"`
 }
 
 // ID returns the string form of the job key.

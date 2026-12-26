@@ -186,7 +186,8 @@ func (s *Store) read(ctx context.Context, key string, target any) (bool, error) 
 }
 
 // UpdateStatus sets the job status and replaces the job error with the first
-// message, if any. A change to Pending counts as an attempt.
+// message, if any. A change to Pending counts as an attempt. If the job is Pending
+// already, the attempt before was interrupted.
 func (s *Store) UpdateStatus(ctx context.Context, key job.ScanJobKey, newStatus job.ScanJobStatus, messages ...string) error {
 	slog.Debug("Updating scan job status", slog.String("scan_job", key.String()),
 		slog.String("new_status", newStatus.String()))
@@ -199,6 +200,9 @@ func (s *Store) UpdateStatus(ctx context.Context, key job.ScanJobKey, newStatus 
 		return missingJob(key)
 	}
 
+	if newStatus == job.Pending && scanJob.Status == job.Pending {
+		scanJob.Interrupted++
+	}
 	scanJob.Status = newStatus
 	scanJob.Error = ""
 	if len(messages) > 0 {

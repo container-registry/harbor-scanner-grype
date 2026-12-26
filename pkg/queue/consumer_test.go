@@ -153,7 +153,8 @@ func TestConsumer_KeepsTheReasonBeforeAnInterruptedAttempt(t *testing.T) {
 	}
 	c.scanner = nil
 	require.NoError(t, c.process(t.Context(), msg))
-	q.requireJob(t, key, job.Failed, "registry unreachable (gave up after 3 attempts)")
+	q.requireJob(t, key, job.Failed, "the adapter stopped during the scan 2 times; it was restarted or ran out of memory; "+
+		"another attempt failed: registry unreachable (gave up after 3 attempts)")
 	q.requirePending(t, 0)
 }
 
@@ -174,8 +175,56 @@ func TestConsumer_GivesUpWithoutAReason(t *testing.T) {
 	}
 	require.NoError(t, c.process(t.Context(), msg))
 	assert.Equal(t, 3, calls)
-	q.requireJob(t, key, job.Failed, errorRetryLimit)
+	q.requireJob(t, key, job.Failed, "the adapter stopped during the scan 3 times; it was restarted or ran out of memory (gave up after 3 attempts)")
 	q.requirePending(t, 0)
+}
+
+// The adapter dies in the first attempts, and the last one has another result.
+func TestConsumer_KeepsTheMemoryHint(t *testing.T) {
+	const hint = "the adapter stopped during the scan "
+	for name, tt := range map[string]struct {
+		interrupted int
+		err         error
+		expected    string
+	}{
+		"permanent error": {
+			1,
+			scanError{reason: "unauthorized"},
+			hint + "once; it was restarted or ran out of memory; another attempt failed: unauthorized",
+		},
+		"last attempt": {
+			2,
+			scanError{reason: "rate limited", retryable: true},
+			hint + "2 times; it was restarted or ran out of memory; another attempt failed: rate limited (gave up after 3 attempts)",
+		},
+		"success": {2, nil, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			q := newTestQueue(t)
+			key := q.enqueue(t)
+			c := q.consumer()
+			msg := q.receive(t, c)
+			c.scanner = scanFunc(func(context.Context, job.ScanJobKey, harbor.ScanRequest) error { panic("killed") })
+			for range tt.interrupted {
+				// The panic skips what comes after the scan, except the release of the lease.
+				require.Panics(t, func() { _ = c.process(t.Context(), msg) })
+				q.requireJob(t, key, job.Pending, "")
+			}
+			c.scanner = scanFunc(func(ctx context.Context, key job.ScanJobKey, _ harbor.ScanRequest) error {
+				if tt.err != nil {
+					return tt.err
+				}
+				return q.store.UpdateStatus(ctx, key, job.Finished)
+			})
+			require.NoError(t, c.process(t.Context(), msg))
+			status := job.Failed
+			if tt.err == nil {
+				status = job.Finished
+			}
+			q.requireJob(t, key, status, tt.expected)
+			q.requirePending(t, 0)
+		})
+	}
 }
 
 type scanError struct {

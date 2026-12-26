@@ -26,7 +26,6 @@ const (
 const (
 	errorUnreadableCredential = "scan credential could not be read; start the scan again"
 	errorRegistryNotAllowed   = "registry is not allowed"
-	errorRetryLimit           = "scan retry limit reached after interrupted or failed attempts"
 	errorInternal             = "the scan failed inside the adapter, see the adapter log"
 )
 
@@ -116,10 +115,8 @@ func isDone(scanJob *job.ScanJob) bool {
 func (c *consumer) scan(ctx context.Context, d *delivery, scanJob *job.ScanJob) error {
 	if scanJob.Attempts >= maxAttempts {
 		// The last attempt was interrupted, so the reason is from an earlier one.
-		reason := errorRetryLimit
-		if scanJob.Error != "" {
-			reason = gaveUp(scanJob.Error, scanJob.Attempts)
-		}
+		reason := gaveUp(withInterruptions(scanJob.Error, scanJob.Interrupted+1), scanJob.Attempts)
+		slog.Error("Scan failed", slog.String("scan_job", d.Key.String()), slog.String("reason", reason))
 		return c.store.UpdateStatus(ctx, d.Key, job.Failed, reason)
 	}
 	request, err := d.openRequest(c.encryptionKey)
@@ -165,7 +162,9 @@ func (c *consumer) recordFailure(ctx context.Context, key job.ScanJobKey, scanEr
 		if scanJob.Attempts < maxAttempts {
 			return errors.Join(retry, c.store.UpdateStatus(ctx, key, job.Queued, reason))
 		}
-		reason = gaveUp(reason, scanJob.Attempts)
+		reason = gaveUp(withInterruptions(reason, scanJob.Interrupted), scanJob.Attempts)
+	} else {
+		reason = withInterruptions(reason, scanJob.Interrupted)
 	}
 	slog.Error("Scan failed", slog.String("scan_job", key.String()), slog.String("reason", reason),
 		slog.Any("error", scanErr))
@@ -178,6 +177,24 @@ func userReason(err error) string {
 		return userErr.UserReason()
 	}
 	return errorInternal
+}
+
+// withInterruptions adds to the reason, which can be empty, how often the adapter
+// stopped during an attempt. The queue cannot tell a restart from a kill for memory
+// use, so the text names both.
+func withInterruptions(reason string, interrupted int) string {
+	if interrupted == 0 {
+		return reason
+	}
+	times := "once"
+	if interrupted > 1 {
+		times = fmt.Sprintf("%d times", interrupted)
+	}
+	hint := fmt.Sprintf("the adapter stopped during the scan %s; it was restarted or ran out of memory", times)
+	if reason == "" {
+		return hint
+	}
+	return hint + "; another attempt failed: " + reason
 }
 
 func gaveUp(reason string, attempts int) string {
