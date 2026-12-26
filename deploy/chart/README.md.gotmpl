@@ -17,12 +17,40 @@ release-please rewrites Chart.yaml without re-running helm-docs. */}}
 ```sh
 helm install {{ .Name }} \
   oci://CHART_REPOSITORY/{{ .Name }} \
-  --version {{ .Version }}
+  --version {{ .Version }} \
+  --values my-values.yaml
 ```
 <!-- x-release-please-end -->
 
+`my-values.yaml` holds at least the [required values](#required-values).
+
 The image tag defaults to the chart's `appVersion`. Set `image.tag` to pin a
 different application release.
+
+## Required values
+
+The render fails, with a message that names the value, unless these are set:
+
+- `registry.allowedURLs`: the registries that a scan may contact. Harbor sends
+  its internal address if the scanner is registered with "Use internal registry
+  address", and its external URL otherwise.
+- `redis.existingSecret`: a Secret with the URL of a Redis server, which the
+  chart does not install. `redis.url` takes a URL without credentials instead.
+
+```yaml
+registry:
+  allowedURLs:
+    - https://harbor.example.com
+redis:
+  existingSecret: grype-redis
+```
+
+```sh
+kubectl create secret generic grype-redis --from-file=url=redis-url.txt
+```
+
+`redis-url.txt` holds one line without a newline at the end, such as
+`redis://:PASSWORD@redis:6379/5`.
 
 ## Verifying the chart signature
 

@@ -7,6 +7,12 @@ image:
   tag: v1.2.3
 podAnnotations:
   example.com/owner: platform
+registry:
+  allowedURLs:
+    - http://harbor-core:80
+    - https://harbor.example.com
+redis:
+  url: redis://redis:6379/5
 extraEnv:
   - name: HTTPS_PROXY
     value: http://proxy.example.com:3128

@@ -1,6 +1,23 @@
 {{/*
-Rules that values.schema.json cannot express. This file renders nothing.
+Rules that values.schema.json cannot express with a readable message. This file
+renders nothing. A message never repeats a value that can hold a credential.
 */}}
+{{- if .Values.registry.insecureAllowAny }}
+{{- if .Values.registry.allowedURLs }}
+{{- fail "registry.insecureAllowAny cannot be combined with registry.allowedURLs: unset one of them" }}
+{{- end }}
+{{- else if not .Values.registry.allowedURLs }}
+{{- fail "registry.allowedURLs is required: list the URL that Harbor sends in its scan requests, for example https://harbor.example.com" }}
+{{- end }}
+
+{{- if and .Values.redis.existingSecret .Values.redis.url }}
+{{- fail "set only one of redis.existingSecret and redis.url" }}
+{{- else if not (or .Values.redis.existingSecret .Values.redis.url) }}
+{{- fail "redis.existingSecret is required: name a Secret that holds the Redis URL, or set redis.url to a URL without credentials" }}
+{{- else if contains "@" .Values.redis.url }}
+{{- fail "redis.url must not contain credentials, because it is visible in the pod: put the URL in a Secret and name it in redis.existingSecret" }}
+{{- end }}
+
 {{- $own := list }}
 {{- range include "app.env" . | fromYamlArray }}
 {{- $own = append $own .name }}

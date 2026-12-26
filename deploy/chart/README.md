@@ -13,12 +13,40 @@ in its release notes.
 ```sh
 helm install harbor-scanner-grype \
   oci://CHART_REPOSITORY/harbor-scanner-grype \
-  --version 0.0.0
+  --version 0.0.0 \
+  --values my-values.yaml
 ```
 <!-- x-release-please-end -->
 
+`my-values.yaml` holds at least the [required values](#required-values).
+
 The image tag defaults to the chart's `appVersion`. Set `image.tag` to pin a
 different application release.
+
+## Required values
+
+The render fails, with a message that names the value, unless these are set:
+
+- `registry.allowedURLs`: the registries that a scan may contact. Harbor sends
+  its internal address if the scanner is registered with "Use internal registry
+  address", and its external URL otherwise.
+- `redis.existingSecret`: a Secret with the URL of a Redis server, which the
+  chart does not install. `redis.url` takes a URL without credentials instead.
+
+```yaml
+registry:
+  allowedURLs:
+    - https://harbor.example.com
+redis:
+  existingSecret: grype-redis
+```
+
+```sh
+kubectl create secret generic grype-redis --from-file=url=redis-url.txt
+```
+
+`redis-url.txt` holds one line without a newline at the end, such as
+`redis://:PASSWORD@redis:6379/5`.
 
 ## Verifying the chart signature
 
@@ -99,6 +127,11 @@ Kubernetes: `>=1.28.0-0`
 | readinessProbe.initialDelaySeconds | int | `0` | Seconds before the first readiness probe. |
 | readinessProbe.path | string | `"/probe/ready"` | Path the readiness probe requests on the container port. |
 | readinessProbe.periodSeconds | int | `10` | Seconds between readiness probes. |
+| redis.existingSecret | string | `""` | Name of a Secret with the Redis URL. Required, unless `redis.url` is set. |
+| redis.existingSecretKey | string | `"url"` | Key of the URL in `redis.existingSecret`. |
+| redis.url | string | `""` | Redis URL without credentials, for example `redis://redis:6379/5`. It is visible in the pod, so a URL with a password belongs in `redis.existingSecret`. |
+| registry.allowedURLs | list | `[]` | Registries that a scan may contact, each as `scheme://host[:port]`. Required. List the URL that Harbor sends in its scan requests: the internal address of Harbor if the scanner is registered with "Use internal registry address", else the external URL. |
+| registry.insecureAllowAny | bool | `false` | Insecure, for tests only. Lets a scan request name any host that the pod can reach. Cannot be combined with `registry.allowedURLs`. |
 | replicaCount | int | `1` | Number of replicas. |
 | resources | object | `{"limits":{"memory":"128Mi"},"requests":{"cpu":"50m","memory":"64Mi"}}` | Resource requests and limits. Set on purpose: the pack's linters fail on unset resources. |
 | securityContext | object | `{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true,"runAsNonRoot":true}` | Container security context. The defaults satisfy the restricted Pod Security Standard. |

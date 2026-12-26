@@ -74,6 +74,22 @@ back from here, so extraEnv cannot set one of them a second time.
   value: {{ .Values.logLevel | quote }}
 - name: SCANNER_API_SERVER_ADDR
   value: {{ printf ":%d" (int .Values.service.targetPort) | quote }}
+{{- if .Values.registry.insecureAllowAny }}
+- name: SCANNER_REGISTRY_INSECURE_ALLOW_ANY
+  value: "true"
+{{- else }}
+- name: SCANNER_REGISTRY_ALLOWED_URLS
+  value: {{ join "," .Values.registry.allowedURLs | quote }}
+{{- end }}
+- name: SCANNER_REDIS_URL
+  {{- if .Values.redis.existingSecret }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ .Values.redis.existingSecret | quote }}
+      key: {{ .Values.redis.existingSecretKey | quote }}
+  {{- else }}
+  value: {{ .Values.redis.url | quote }}
+  {{- end }}
 - name: SCANNER_JOB_QUEUE_WORKER_CONCURRENCY
   value: {{ .Values.workerConcurrency | quote }}
 - name: SCANNER_GRYPE_TIMEOUT

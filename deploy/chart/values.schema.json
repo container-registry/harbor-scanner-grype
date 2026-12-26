@@ -15,6 +15,26 @@
         "pullPolicy": {"type": "string", "enum": ["Always", "IfNotPresent", "Never"]}
       }
     },
+    "registry": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "allowedURLs": {
+          "type": "array",
+          "items": {"type": "string", "pattern": "^https?://[^/@?#,*\\s]+/?$"}
+        },
+        "insecureAllowAny": {"type": "boolean"}
+      }
+    },
+    "redis": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "existingSecret": {"type": "string"},
+        "existingSecretKey": {"type": "string", "minLength": 1},
+        "url": {"type": "string"}
+      }
+    },
     "grype": {
       "type": "object",
       "additionalProperties": false,

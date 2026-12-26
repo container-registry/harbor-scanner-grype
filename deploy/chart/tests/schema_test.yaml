@@ -4,6 +4,8 @@ release:
   name: t
 templates:
   - deployment.yaml
+values:
+  - ../ci/default-values.yaml
 tests:
   - it: rejects an unknown top-level key
     set:

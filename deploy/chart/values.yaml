@@ -10,6 +10,20 @@ image:
   # -- Image pull policy.
   pullPolicy: IfNotPresent
 
+registry:
+  # -- Registries that a scan may contact, each as `scheme://host[:port]`. Required. List the URL that Harbor sends in its scan requests: the internal address of Harbor if the scanner is registered with "Use internal registry address", else the external URL.
+  allowedURLs: []
+  # -- Insecure, for tests only. Lets a scan request name any host that the pod can reach. Cannot be combined with `registry.allowedURLs`.
+  insecureAllowAny: false
+
+redis:
+  # -- Name of a Secret with the Redis URL. Required, unless `redis.url` is set.
+  existingSecret: ""
+  # -- Key of the URL in `redis.existingSecret`.
+  existingSecretKey: url
+  # -- Redis URL without credentials, for example `redis://redis:6379/5`. It is visible in the pod, so a URL with a password belongs in `redis.existingSecret`.
+  url: ""
+
 grype:
   # -- Time limit for one scan, including the pull of the image. At most `24h`.
   timeout: 5m

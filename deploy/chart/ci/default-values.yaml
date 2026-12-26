@@ -1,3 +1,8 @@
 ---
-# Default install: no overrides. chart-testing renders every ci/*-values.yaml.
-{}
+# The smallest set of values that renders. chart-testing renders every
+# ci/*-values.yaml.
+registry:
+  allowedURLs:
+    - https://harbor.example.com
+redis:
+  existingSecret: grype-redis
