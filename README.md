@@ -53,14 +53,25 @@ computer with internet, ask Grype for the address of the newest one. `IMAGE` is 
 podman run --rm --entrypoint grype "$IMAGE" db list
 ```
 
-Download the file behind `DB URL` as `grype-db.tar.zst`, for example with `curl -fL -o grype-db.tar.zst "<DB URL>"`, and
-compare the output of `sha256sum grype-db.tar.zst` with `Checksum`. It has about 240 MB. Take it to the site and import
-it from its directory into the database volume of the adapter, here `grype-db`. This takes a few minutes:
+Download the file behind `DB URL` as `grype-db.tar.zst`, for example with `curl -fL -o grype-db.tar.zst "<DB URL>"`. It
+has about 240 MB. Then compare it with `Checksum`. Put the whole value in place of `<Checksum>`, with its `sha256:`. The
+command prints `grype-db.tar.zst: OK` if they are the same:
+
+```bash
+echo "<Checksum>  grype-db.tar.zst" | sed 's/^sha256://' | sha256sum -c
+```
+
+Take the file to the site and import it from its directory into the database volume of the adapter, here `grype-db`.
+This takes a few minutes:
 
 ```bash
 podman run --rm --network none --entrypoint grype -e GRYPE_DB_CACHE_DIR=/home/scanner/.cache/grype \
-  -v grype-db:/home/scanner/.cache/grype -v .:/in:ro "$IMAGE" db import /in/grype-db.tar.zst
+  -v grype-db:/home/scanner/.cache/grype -v ./grype-db.tar.zst:/in/grype-db.tar.zst:ro,Z \
+  "$IMAGE" db import /in/grype-db.tar.zst
 ```
+
+On a host that enforces SELinux, `Z` gives the file a label that lets the container read it. On other hosts it changes
+nothing.
 
 A running adapter uses the new database without a restart. Repeat this before the database is older than
 `SCANNER_GRYPE_DB_MAX_AGE`, 5 days by default. After that, vulnerability scans fail, and the scan log in Harbor says
