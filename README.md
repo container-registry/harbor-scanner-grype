@@ -4,9 +4,14 @@ Harbor Scanner Adapter for Grype
 
 ## Status
 
-The adapter is not released yet. The program serves the scanner API of Harbor and scans images, but there is no
-image with Syft and Grype in it, and the Helm chart does not have the settings of the adapter. The configuration below
-can change before the first release.
+The adapter is not released yet. The program serves the scanner API of Harbor and scans images. `task image` builds a
+container image that has Syft and Grype in it, but no image is published. The Helm chart does not have the settings of
+the adapter. The configuration below can change before the first release.
+
+The adapter has been tried with one Harbor, built from the main branch of
+[container-registry/container-registry](https://github.com/container-registry/container-registry). It pulled images
+over TLS with the robot account that Harbor creates for a scan, and Harbor showed the vulnerability reports and stored
+the SBOMs.
 
 ## Running the adapter
 
@@ -35,7 +40,8 @@ Harbor users notice depends on what the platform does with an adapter that is no
 - Without such a platform, requests still arrive, and the adapter accepts them. A vulnerability scan fails with the
   reason that the database cannot be used, and an SBOM scan works. While a database is being downloaded, all scans wait.
 
-This describes the program. It has not been tried with Harbor yet.
+This describes the program. Running without a usable database has not been tried with Harbor yet, neither in Kubernetes
+nor without it.
 
 ### Stopping
 
@@ -64,8 +70,10 @@ The first two can be replaced by an [insecure switch](#insecure-switches), which
 
 2. The registries that a scan may contact, in `SCANNER_REGISTRY_ALLOWED_URLS`. Each entry is a scheme, a host and an
    optional port, for example `https://harbor.example.com,http://core:8080`. Paths, credentials and wildcards are
-   errors. The list needs the URL that Harbor sends in its scan requests, which is the internal address of Harbor if
-   the scanner is registered with "Use internal registry address". A request for any other registry gets a 422.
+   errors. The list needs the URL that Harbor sends in its scan requests. This is the external URL of Harbor, or its
+   internal address if "Use internal registry address" is set on the scanner in Harbor. Scheme, host and port must all
+   match. A request for any other registry gets a 422, and the scan fails in Harbor. The scan log in Harbor then says
+   that the registry is not in `SCANNER_REGISTRY_ALLOWED_URLS`.
 
 3. A key that encrypts registry credentials in Redis, in a file named by `SCANNER_STORE_ENCRYPTION_KEY_FILE`. The file
    holds 32 random bytes in base64. All replicas of the adapter need the same key. After a change of the key, scans
@@ -121,6 +129,21 @@ The user that runs the adapter must be able to read both files, and nobody else 
 Syft and Grype do not get the environment of the adapter. The exceptions are `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY`,
 also in lower case, and `SSL_CERT_FILE` and `SSL_CERT_DIR`, which name the CA certificates to trust.
 
+### Private CA for the registry
+
+If the certificate of the registry comes from a private CA, make a PEM file with the certificate of that CA and the
+public CA certificates. The public ones are needed to download the vulnerability database. Mount the file into the
+container, readable for user 65532, and name it in `SSL_CERT_FILE`:
+
+```yaml
+environment:
+  SSL_CERT_FILE: /run/certs/ca-bundle.crt
+volumes:
+  - ./ca-bundle.crt:/run/certs/ca-bundle.crt:ro
+```
+
+Without the CA, scans fail, and the scan log in Harbor says that the TLS certificate of the registry cannot be verified.
+
 ### Redis
 
 The queue needs Redis 6.2 or a compatible server with the `XAUTOCLAIM` command. `SCANNER_REDIS_URL` has one of these
@@ -170,6 +193,9 @@ CVE is reported under its own id.
 An advisory of a Linux distribution can cover several CVEs. The report has one item for each of them, so that each one
 can be found and allowlisted by its id. The total can therefore be higher than the number of matches that Grype itself
 prints for the same image, for example with Oracle Linux and Amazon Linux.
+
+Harbor shows the severity Negligible as None, in its summary and in the list of vulnerabilities. An image with such
+findings is therefore not free of vulnerabilities.
 
 A scan fails with a reason, and does not show an image without vulnerabilities, in these cases:
 
