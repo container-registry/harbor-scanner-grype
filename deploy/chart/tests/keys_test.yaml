@@ -1,0 +1,127 @@
+---
+suite: keys
+release:
+  name: t
+values:
+  - ../ci/default-values.yaml
+# A cluster that has one Secret of somebody else.
+kubernetesProvider:
+  scheme:
+    v1/Secret:
+      gvr: {version: v1, resource: secrets}
+      namespaced: true
+  objects:
+    - apiVersion: v1
+      kind: Secret
+      metadata: {name: other, namespace: NAMESPACE}
+tests:
+  - it: mounts the keys of existing Secrets as files and creates none
+    set:
+      apiAuth.existingSecretKey: harbor
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: secret.yaml
+      - equal:
+          path: spec.template.spec.volumes[0]
+          value:
+            name: keys
+            projected:
+              defaultMode: 256
+              sources:
+                - secret:
+                    name: grype-keys
+                    items: [{key: harbor, path: api-key}]
+                - secret:
+                    name: grype-keys
+                    items: [{key: store-key, path: store-key}]
+        template: deployment.yaml
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts[0]
+          value: {name: keys, mountPath: /etc/harbor-scanner-grype, readOnly: true}
+        template: deployment.yaml
+
+  - it: generates both keys on the first install
+    template: secret.yaml
+    set: &generate
+      apiAuth.existingSecret: ""
+      storeEncryption.existingSecret: ""
+    asserts:
+      - hasDocuments:
+          count: 2
+      - matchRegex:
+          path: data["api-key"]
+          pattern: ^[A-Za-z0-9+/]{64}$
+        documentSelector: {path: metadata.name, value: t-harbor-scanner-grype-api-key}
+      - matchRegex:
+          path: data["store-key"]
+          decodeBase64: true
+          pattern: ^[A-Za-z0-9+/]{43}=$
+        documentSelector: {path: metadata.name, value: t-harbor-scanner-grype-store-key}
+
+  - it: mounts the generated keys
+    template: deployment.yaml
+    set: *generate
+    asserts:
+      - equal:
+          path: spec.template.spec.volumes[0].projected.sources
+          value:
+            - secret:
+                name: t-harbor-scanner-grype-api-key
+                items: [{key: api-key, path: api-key}]
+            - secret:
+                name: t-harbor-scanner-grype-store-key
+                items: [{key: store-key, path: store-key}]
+
+  - it: keeps the generated keys on an upgrade
+    template: secret.yaml
+    set: *generate
+    release:
+      upgrade: true
+    kubernetesProvider:
+      objects:
+        - apiVersion: v1
+          kind: Secret
+          metadata: {name: t-harbor-scanner-grype-api-key, namespace: NAMESPACE}
+          data: {api-key: b2xkLWFwaS1rZXk=}
+        - apiVersion: v1
+          kind: Secret
+          metadata: {name: t-harbor-scanner-grype-store-key, namespace: NAMESPACE}
+          data: {store-key: b2xkLXN0b3JlLWtleQ==}
+    asserts:
+      - equal:
+          path: data
+          value: {api-key: b2xkLWFwaS1rZXk=}
+        documentIndex: 0
+      - equal:
+          path: data
+          value: {store-key: b2xkLXN0b3JlLWtleQ==}
+        documentIndex: 1
+
+  - it: does not replace a key that is gone from its Secret
+    template: secret.yaml
+    set: *generate
+    kubernetesProvider:
+      objects:
+        - apiVersion: v1
+          kind: Secret
+          metadata: {name: t-harbor-scanner-grype-api-key, namespace: NAMESPACE}
+    asserts:
+      - failedTemplate:
+          errorPattern: Secret t-harbor-scanner-grype-api-key has no key api-key
+
+  - it: has no API key when authentication is off
+    set:
+      apiAuth: {existingSecret: "", insecureDisabled: true}
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: secret.yaml
+      - lengthEqual:
+          path: spec.template.spec.volumes[0].projected.sources
+          count: 1
+        template: deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SCANNER_API_AUTH_INSECURE_DISABLED, value: "true"}
+        template: deployment.yaml

@@ -1,0 +1,22 @@
+---
+suite: keys without a cluster
+release:
+  name: t
+templates:
+  - secret.yaml
+values:
+  - ../ci/default-values.yaml
+tests:
+  - it: does not generate an API key
+    set:
+      apiAuth.existingSecret: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: apiAuth\.existingSecret is required when the chart is rendered without access
+
+  - it: does not generate a store encryption key
+    set:
+      storeEncryption.existingSecret: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: storeEncryption\.existingSecret is required when the chart is rendered without access

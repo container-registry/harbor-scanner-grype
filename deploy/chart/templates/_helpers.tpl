@@ -74,6 +74,15 @@ back from here, so extraEnv cannot set one of them a second time.
   value: {{ .Values.logLevel | quote }}
 - name: SCANNER_API_SERVER_ADDR
   value: {{ printf ":%d" (int .Values.service.targetPort) | quote }}
+{{- if .Values.apiAuth.insecureDisabled }}
+- name: SCANNER_API_AUTH_INSECURE_DISABLED
+  value: "true"
+{{- else }}
+- name: SCANNER_API_AUTH_API_KEY_FILE
+  value: /etc/harbor-scanner-grype/api-key
+{{- end }}
+- name: SCANNER_STORE_ENCRYPTION_KEY_FILE
+  value: /etc/harbor-scanner-grype/store-key
 {{- if .Values.registry.insecureAllowAny }}
 - name: SCANNER_REGISTRY_INSECURE_ALLOW_ANY
   value: "true"
@@ -100,4 +109,42 @@ back from here, so extraEnv cannot set one of them a second time.
   value: {{ .Values.grype.dbMaxAge | quote }}
 - name: SCANNER_GRYPE_DB_UPDATE_INTERVAL
   value: {{ .Values.grype.dbUpdateInterval | quote }}
+{{- end -}}
+
+{{- define "app.apiKeySecretName" -}}
+{{- .Values.apiAuth.existingSecret | default (printf "%s-api-key" (include "app.fullname" .)) -}}
+{{- end -}}
+
+{{- define "app.storeKeySecretName" -}}
+{{- .Values.storeEncryption.existingSecret | default (printf "%s-store-key" (include "app.fullname" .)) -}}
+{{- end -}}
+
+{{/*
+A Secret with a generated key. The key of a Secret that is in the cluster stays
+as it is. Without a cluster, each render would have another key, so that fails.
+A list lookup tells the two apart: it is empty only without a cluster.
+Parameters: root, name, key, generated, value (the value that names a Secret).
+*/}}
+{{- define "app.keySecret" -}}
+{{- $namespace := .root.Release.Namespace -}}
+{{- $content := .generated | b64enc -}}
+{{- with lookup "v1" "Secret" $namespace .name -}}
+{{- $content = get (.data | default dict) $.key -}}
+{{- if not $content -}}
+{{- fail (printf "Secret %s has no key %s: restore it, or delete the Secret to get a new key" $.name $.key) -}}
+{{- end -}}
+{{- else -}}
+{{- if not (lookup "v1" "Secret" $namespace "") -}}
+{{- fail (printf "%s is required when the chart is rendered without access to the cluster: a generated key would change with every render" .value) -}}
+{{- end -}}
+{{- end -}}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ .name }}
+  labels:
+    {{- include "app.labels" .root | nindent 4 }}
+type: Opaque
+data:
+  {{ .key }}: {{ $content | quote }}
 {{- end -}}

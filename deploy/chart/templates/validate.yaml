@@ -2,6 +2,10 @@
 Rules that values.schema.json cannot express with a readable message. This file
 renders nothing. A message never repeats a value that can hold a credential.
 */}}
+{{- if and .Values.apiAuth.insecureDisabled .Values.apiAuth.existingSecret }}
+{{- fail "apiAuth.insecureDisabled cannot be combined with apiAuth.existingSecret: unset one of them" }}
+{{- end }}
+
 {{- if .Values.registry.insecureAllowAny }}
 {{- if .Values.registry.allowedURLs }}
 {{- fail "registry.insecureAllowAny cannot be combined with registry.allowedURLs: unset one of them" }}
@@ -18,12 +22,12 @@ renders nothing. A message never repeats a value that can hold a credential.
 {{- fail "redis.url must not contain credentials, because it is visible in the pod: put the URL in a Secret and name it in redis.existingSecret" }}
 {{- end }}
 
-{{- $own := list }}
+{{- $own := list "SCANNER_API_AUTH_API_KEY" }}
 {{- range include "app.env" . | fromYamlArray }}
 {{- $own = append $own .name }}
 {{- end }}
 {{- range .Values.extraEnv }}
 {{- if has .name $own }}
-{{- fail (printf "extraEnv must not set %s: the chart sets it from another value" .name) }}
+{{- fail (printf "extraEnv must not set %s: use the value of the chart for it" .name) }}
 {{- end }}
 {{- end }}

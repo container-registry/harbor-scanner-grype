@@ -52,6 +52,35 @@ kubectl create secret generic grype-redis --from-file=url=redis-url.txt
 `redis-url.txt` holds one line without a newline at the end, such as
 `redis://:PASSWORD@redis:6379/5`.
 
+## Keys
+
+The adapter needs an API key, which Harbor sends with every request, and a key
+that encrypts registry credentials in Redis. Both are mounted as files.
+
+`helm install` generates both into two Secrets, and `helm upgrade` keeps them.
+If one of these Secrets is deleted, the next upgrade makes a new key: restart
+the pods then, and enter a new API key in Harbor.
+
+A render without access to the cluster cannot generate keys, because each render
+would have other ones. It fails unless both keys come from your own Secrets.
+This is the case with `helm template`, a client-side dry run and Argo CD:
+
+```sh
+openssl rand -hex 32 | tr -d '\n' > api-key
+openssl rand -base64 32 | tr -d '\n' > store-key
+kubectl create secret generic grype-keys --from-file=api-key --from-file=store-key
+```
+
+```yaml
+apiAuth:
+  existingSecret: grype-keys
+storeEncryption:
+  existingSecret: grype-keys
+```
+
+The adapter reads the keys at start, so restart the pods after a change. Scans
+that are queued during a change of the encryption key fail.
+
 ## Verifying the chart signature
 
 Every released chart is signed keyless with Sigstore from the release workflow,
@@ -74,8 +103,9 @@ a different artifact after the signature was made.
 ## What the chart does
 
 - Renders a Deployment, a Service and, by default, a ServiceAccount.
-- Nothing is generated at render time, so Argo CD and Flux see no drift. CI
-  renders the GitOps scenario twice and fails on any difference.
+- With keys from your own Secrets, nothing is generated at render time, so Argo
+  CD and Flux see no drift. CI renders the GitOps scenario twice and fails on
+  any difference.
 - A closed `values.schema.json` rejects unknown or mistyped values before
   anything reaches the cluster. The exceptions are the values passed straight
   through to Kubernetes, `podSecurityContext`, `securityContext`, `affinity`

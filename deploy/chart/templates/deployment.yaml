@@ -56,6 +56,28 @@ spec:
           {{- end }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: keys
+              mountPath: /etc/harbor-scanner-grype
+              readOnly: true
+      volumes:
+        - name: keys
+          projected:
+            {{- /* Kubernetes adds read access for the group in fsGroup. */}}
+            defaultMode: 0400
+            sources:
+              {{- if not .Values.apiAuth.insecureDisabled }}
+              - secret:
+                  name: {{ include "app.apiKeySecretName" . }}
+                  items:
+                    - key: {{ ternary .Values.apiAuth.existingSecretKey "api-key" (ne .Values.apiAuth.existingSecret "") }}
+                      path: api-key
+              {{- end }}
+              - secret:
+                  name: {{ include "app.storeKeySecretName" . }}
+                  items:
+                    - key: {{ ternary .Values.storeEncryption.existingSecretKey "store-key" (ne .Values.storeEncryption.existingSecret "") }}
+                      path: store-key
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

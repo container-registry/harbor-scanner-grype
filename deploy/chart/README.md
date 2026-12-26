@@ -48,6 +48,35 @@ kubectl create secret generic grype-redis --from-file=url=redis-url.txt
 `redis-url.txt` holds one line without a newline at the end, such as
 `redis://:PASSWORD@redis:6379/5`.
 
+## Keys
+
+The adapter needs an API key, which Harbor sends with every request, and a key
+that encrypts registry credentials in Redis. Both are mounted as files.
+
+`helm install` generates both into two Secrets, and `helm upgrade` keeps them.
+If one of these Secrets is deleted, the next upgrade makes a new key: restart
+the pods then, and enter a new API key in Harbor.
+
+A render without access to the cluster cannot generate keys, because each render
+would have other ones. It fails unless both keys come from your own Secrets.
+This is the case with `helm template`, a client-side dry run and Argo CD:
+
+```sh
+openssl rand -hex 32 | tr -d '\n' > api-key
+openssl rand -base64 32 | tr -d '\n' > store-key
+kubectl create secret generic grype-keys --from-file=api-key --from-file=store-key
+```
+
+```yaml
+apiAuth:
+  existingSecret: grype-keys
+storeEncryption:
+  existingSecret: grype-keys
+```
+
+The adapter reads the keys at start, so restart the pods after a change. Scans
+that are queued during a change of the encryption key fail.
+
 ## Verifying the chart signature
 
 Every released chart is signed keyless with Sigstore from the release workflow,
@@ -70,8 +99,9 @@ a different artifact after the signature was made.
 ## What the chart does
 
 - Renders a Deployment, a Service and, by default, a ServiceAccount.
-- Nothing is generated at render time, so Argo CD and Flux see no drift. CI
-  renders the GitOps scenario twice and fails on any difference.
+- With keys from your own Secrets, nothing is generated at render time, so Argo
+  CD and Flux see no drift. CI renders the GitOps scenario twice and fails on
+  any difference.
 - A closed `values.schema.json` rejects unknown or mistyped values before
   anything reaches the cluster. The exceptions are the values passed straight
   through to Kubernetes, `podSecurityContext`, `securityContext`, `affinity`
@@ -101,6 +131,9 @@ Kubernetes: `>=1.28.0-0`
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | affinity | object | `{}` | Affinity rules for pod placement. |
+| apiAuth.existingSecret | string | `""` | Name of a Secret with the API key that Harbor sends. If empty, the chart generates a key on the first install and keeps it on upgrades, which needs access to the cluster: set it for Argo CD, Flux with rendered manifests and `helm template`. |
+| apiAuth.existingSecretKey | string | `"api-key"` | Key of the API key in `apiAuth.existingSecret`. |
+| apiAuth.insecureDisabled | bool | `false` | Insecure, for tests only. Anyone who can reach the port can start scans and read reports. Cannot be combined with `apiAuth.existingSecret`. |
 | commonLabels | object | `{}` | Labels added to every resource. |
 | extraEnv | list | `[]` | Extra environment variables for the container, as a list of EnvVar objects. A variable that the chart sets itself is refused. |
 | fullnameOverride | string | `""` | Override the fully qualified resource name. |
@@ -147,5 +180,7 @@ Kubernetes: `>=1.28.0-0`
 | startupProbe.initialDelaySeconds | int | `0` | Seconds before the first startup probe. |
 | startupProbe.path | string | `"/probe/healthy"` | Path the startup probe requests on the container port. |
 | startupProbe.periodSeconds | int | `2` | Seconds between startup probes. |
+| storeEncryption.existingSecret | string | `""` | Name of a Secret with the key that encrypts registry credentials in Redis: 32 random bytes in base64. If empty, the chart generates it like the API key. |
+| storeEncryption.existingSecretKey | string | `"store-key"` | Key of the encryption key in `storeEncryption.existingSecret`. |
 | tolerations | list | `[]` | Tolerations for pod placement. |
 | workerConcurrency | int | `1` | Scans that one replica runs at the same time. From 5 on, also raise `SCANNER_REDIS_POOL_MAX_ACTIVE` through `extraEnv`. |

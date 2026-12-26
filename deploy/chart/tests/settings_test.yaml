@@ -16,6 +16,10 @@ tests:
               value: info
             - name: SCANNER_API_SERVER_ADDR
               value: ":8080"
+            - name: SCANNER_API_AUTH_API_KEY_FILE
+              value: /etc/harbor-scanner-grype/api-key
+            - name: SCANNER_STORE_ENCRYPTION_KEY_FILE
+              value: /etc/harbor-scanner-grype/store-key
             - name: SCANNER_REGISTRY_ALLOWED_URLS
               value: https://harbor.example.com
             - name: SCANNER_REDIS_URL
@@ -51,6 +55,8 @@ tests:
           value:
             - {name: SCANNER_LOG_LEVEL, value: debug}
             - {name: SCANNER_API_SERVER_ADDR, value: ":9090"}
+            - {name: SCANNER_API_AUTH_API_KEY_FILE, value: /etc/harbor-scanner-grype/api-key}
+            - {name: SCANNER_STORE_ENCRYPTION_KEY_FILE, value: /etc/harbor-scanner-grype/store-key}
             - {name: SCANNER_REGISTRY_ALLOWED_URLS, value: "http://core:8080,https://harbor.example.com"}
             - {name: SCANNER_REDIS_URL, value: "rediss://redis:6379/5"}
             - {name: SCANNER_JOB_QUEUE_WORKER_CONCURRENCY, value: "2"}

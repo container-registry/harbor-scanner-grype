@@ -10,6 +10,20 @@ image:
   # -- Image pull policy.
   pullPolicy: IfNotPresent
 
+apiAuth:
+  # -- Name of a Secret with the API key that Harbor sends. If empty, the chart generates a key on the first install and keeps it on upgrades, which needs access to the cluster: set it for Argo CD, Flux with rendered manifests and `helm template`.
+  existingSecret: ""
+  # -- Key of the API key in `apiAuth.existingSecret`.
+  existingSecretKey: api-key
+  # -- Insecure, for tests only. Anyone who can reach the port can start scans and read reports. Cannot be combined with `apiAuth.existingSecret`.
+  insecureDisabled: false
+
+storeEncryption:
+  # -- Name of a Secret with the key that encrypts registry credentials in Redis: 32 random bytes in base64. If empty, the chart generates it like the API key.
+  existingSecret: ""
+  # -- Key of the encryption key in `storeEncryption.existingSecret`.
+  existingSecretKey: store-key
+
 registry:
   # -- Registries that a scan may contact, each as `scheme://host[:port]`. Required. List the URL that Harbor sends in its scan requests: the internal address of Harbor if the scanner is registered with "Use internal registry address", else the external URL.
   allowedURLs: []

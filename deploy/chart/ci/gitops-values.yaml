@@ -7,6 +7,10 @@ image:
   tag: v1.2.3
 podAnnotations:
   example.com/owner: platform
+apiAuth:
+  existingSecret: grype-keys
+storeEncryption:
+  existingSecret: grype-keys
 registry:
   allowedURLs:
     - http://harbor-core:80

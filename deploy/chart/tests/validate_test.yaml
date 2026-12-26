@@ -12,6 +12,21 @@ tests:
       - hasDocuments:
           count: 0
 
+  - it: refuses an API key next to the insecure switch
+    set:
+      apiAuth.insecureDisabled: true
+    asserts:
+      - failedTemplate:
+          errorPattern: apiAuth\.insecureDisabled cannot be combined
+
+  - it: refuses an API key in the environment
+    set:
+      extraEnv:
+        - {name: SCANNER_API_AUTH_API_KEY, value: not-a-real-key}
+    asserts:
+      - failedTemplate:
+          errorPattern: extraEnv must not set SCANNER_API_AUTH_API_KEY
+
   - it: needs an allowed registry
     set:
       registry.allowedURLs: []
