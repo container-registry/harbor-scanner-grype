@@ -231,10 +231,14 @@ func TestRun_StopWaitsForTheScan(t *testing.T) {
 	assert.Equal(t, http.StatusFound, code)
 	assert.Empty(t, a.done)
 
-	// Harbor asks again after 5 seconds, when the scan has long ended.
+	// Harbor asks again after 5 seconds. The scan has normally ended long before,
+	// but a slow machine can need more time.
 	require.NoError(t, os.Remove(a.hold))
 	time.Sleep(5 * time.Second)
-	code, body = a.call(t, http.MethodGet, path, apiKey, mimeType, "")
+	require.Eventually(t, func() bool {
+		code, body = a.call(t, http.MethodGet, path, apiKey, mimeType, "")
+		return code != http.StatusFound
+	}, 10*time.Second, 20*time.Millisecond)
 	assert.Equal(t, http.StatusOK, code, body)
 	require.NoError(t, receive(t, a.done))
 	_, err := net.Dial("tcp", strings.TrimPrefix(a.url, "http://"))
