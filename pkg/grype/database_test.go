@@ -3,6 +3,7 @@ package grype
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -192,6 +193,30 @@ func TestCheckDatabase_NotValid(t *testing.T) {
 	}
 	r = newTestRunner(t, statusRun(t, validStatus, 1))
 	require.Error(t, r.checkDatabase(t.Context(), newTestWorkspace(t)))
+}
+
+// Without the host of the database, a database from before the start is used.
+func TestUpdateDatabase_ReadsTheStateFirst(t *testing.T) {
+	noHost := writeFile(t, "[0000] ERROR unable to check for vulnerability database update: no such host\n")
+	for status, usable := range map[string]bool{validStatus: true, missingStatus: false} {
+		t.Run(fmt.Sprint(usable), func(t *testing.T) {
+			r := newTestRunner(t, statusRun(t, status, 0), fakeRun{Args: "db check", Stderr: noHost, ExitCode: 1})
+			assert.False(t, r.DatabaseChecked())
+			ctx, cancel := context.WithCancel(t.Context())
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				r.UpdateDatabase(ctx)
+			}()
+			require.Eventually(t, func() bool { return len(commands(t, r.config.Binary)) == 2 }, 10*time.Second, 5*time.Millisecond)
+			cancel()
+			<-done
+			assert.Equal(t, []string{"db status -o json", "db check -o json"}, commands(t, r.config.Binary))
+			assert.True(t, r.DatabaseChecked())
+			_, ok := r.DatabaseBuiltAt(t.Context())
+			assert.Equal(t, usable, ok)
+		})
+	}
 }
 
 func TestInstallUpdate_WaitsForScans(t *testing.T) {

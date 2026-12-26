@@ -21,6 +21,9 @@ const (
 	propertyDatabaseUpdatedAt = "harbor.scanner-adapter/vulnerability-database-updated-at"
 )
 
+// ErrStarting is in the errors of a ReadyFunc that are normal after a start.
+var ErrStarting = errors.New("the adapter is starting")
+
 // ReadyFunc returns an error when the adapter cannot serve scans.
 type ReadyFunc func(ctx context.Context) error
 
@@ -141,7 +144,11 @@ func (h *handler) getHealthy(res http.ResponseWriter, _ *http.Request) {
 // getReady logs the reason and does not return it, because anyone can call it.
 func (h *handler) getReady(res http.ResponseWriter, req *http.Request) {
 	if err := h.Ready(req.Context()); err != nil {
-		slog.Warn("Readiness check failed", slog.String("err", err.Error()))
+		level := slog.LevelWarn
+		if errors.Is(err, ErrStarting) {
+			level = slog.LevelDebug
+		}
+		slog.Log(req.Context(), level, "Readiness check failed", slog.String("err", err.Error()))
 		res.WriteHeader(http.StatusServiceUnavailable)
 		return
 	}

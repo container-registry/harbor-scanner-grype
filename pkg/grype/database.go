@@ -25,13 +25,27 @@ func (r *Runner) DatabaseBuiltAt(context.Context) (time.Time, bool) {
 	return time.Time{}, false
 }
 
+// DatabaseChecked reports whether UpdateDatabase has looked for a database yet.
+// Until then, DatabaseBuiltAt does not mean that there is none.
+func (r *Runner) DatabaseChecked() bool { return r.databaseChecked.Load() }
+
 // UpdateDatabase keeps the vulnerability database current until ctx ends. It
 // updates at once and then at each interval. In offline mode it only reads the
 // state of the database and returns.
 func (r *Runner) UpdateDatabase(ctx context.Context) {
+	if !r.config.Offline {
+		// A database from before the start can be used while the update runs, and
+		// also if the update fails.
+		if err := r.readDatabaseState(ctx); err != nil && ctx.Err() == nil {
+			slog.Info("There is no usable vulnerability database at the start", slog.String("err", err.Error()))
+		}
+		r.databaseChecked.Store(true)
+	}
 	for {
 		wait := r.config.DBUpdateInterval
-		if err := r.refreshDatabase(ctx); err != nil && ctx.Err() == nil {
+		err := r.refreshDatabase(ctx)
+		r.databaseChecked.Store(true)
+		if err != nil && ctx.Err() == nil {
 			slog.Warn("Refreshing the vulnerability database failed", slog.String("err", err.Error()))
 			wait = min(wait, databaseRetryInterval)
 		}
@@ -44,6 +58,15 @@ func (r *Runner) UpdateDatabase(ctx context.Context) {
 		case <-time.After(wait):
 		}
 	}
+}
+
+func (r *Runner) readDatabaseState(ctx context.Context) error {
+	w, err := newWorkspace(r.config.ReportsDir)
+	if err != nil {
+		return err
+	}
+	defer w.remove()
+	return r.checkDatabase(ctx, w)
 }
 
 func (r *Runner) refreshDatabase(ctx context.Context) error {

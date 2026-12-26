@@ -14,6 +14,7 @@ import (
 
 	"github.com/container-registry/harbor-scanner-grype/pkg/etc"
 	"github.com/container-registry/harbor-scanner-grype/pkg/grype"
+	v1 "github.com/container-registry/harbor-scanner-grype/pkg/http/api/v1"
 )
 
 // newOfflineRunner returns a runner whose Grype prints the database status that
@@ -48,7 +49,10 @@ func TestReady(t *testing.T) {
 	s.worker.Start(t.Context())
 	t.Cleanup(s.worker.Stop)
 	require.Eventually(t, func() bool { return s.worker.Active() == nil }, 10*time.Second, 5*time.Millisecond)
+	require.ErrorIs(t, isReady(), v1.ErrStarting)
+	runner.UpdateDatabase(t.Context())
 	require.ErrorContains(t, isReady(), "no vulnerability database")
+	require.NotErrorIs(t, isReady(), v1.ErrStarting)
 	writeStatus(t, statusFile, time.Now())
 	runner.UpdateDatabase(t.Context())
 	require.NoError(t, isReady())

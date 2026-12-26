@@ -19,6 +19,7 @@ type Runner struct {
 	// databaseLock is held for reading by scans and for writing by an update.
 	databaseLock    sync.RWMutex
 	databaseBuiltAt atomic.Pointer[time.Time]
+	databaseChecked atomic.Bool
 	// databaseUsable logs only the first time that the database can be used.
 	databaseUsable sync.Once
 	scannerLock    sync.Mutex

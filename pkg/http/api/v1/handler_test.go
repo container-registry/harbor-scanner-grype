@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -105,6 +106,22 @@ func TestGetReady(t *testing.T) {
 	recorder := serve(t, options, httptest.NewRequest(http.MethodGet, "/probe/ready", nil))
 	assert.Equal(t, http.StatusServiceUnavailable, recorder.Code)
 	assert.Empty(t, recorder.Body.String(), "the probe is open, so it must not say why")
+}
+
+func TestGetReady_LogLevel(t *testing.T) {
+	for level, err := range map[string]error{
+		"WARN":  errors.New("no database"),
+		"DEBUG": fmt.Errorf("%w: not checked", ErrStarting),
+	} {
+		t.Run(level, func(t *testing.T) {
+			logs := captureLogs(t)
+			options := testOptions()
+			options.Ready = func(context.Context) error { return err }
+			recorder := serve(t, options, httptest.NewRequest(http.MethodGet, "/probe/ready", nil))
+			assert.Equal(t, http.StatusServiceUnavailable, recorder.Code)
+			assert.Contains(t, logs.String(), "level="+level+` msg="Readiness check failed"`)
+		})
+	}
 }
 
 func TestGetMetadata(t *testing.T) {

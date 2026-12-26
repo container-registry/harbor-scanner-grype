@@ -8,6 +8,7 @@ import (
 
 	"github.com/container-registry/harbor-scanner-grype/pkg/etc"
 	"github.com/container-registry/harbor-scanner-grype/pkg/grype"
+	v1 "github.com/container-registry/harbor-scanner-grype/pkg/http/api/v1"
 )
 
 // databaseRetryInterval is the time between two looks at a database that cannot
@@ -25,6 +26,9 @@ func ready(ctx context.Context, slots []*slot, runner *grype.Runner, maxAge time
 		if err := s.worker.Active(); err != nil {
 			return err
 		}
+	}
+	if !runner.DatabaseChecked() {
+		return fmt.Errorf("%w: it has not looked for a vulnerability database yet", v1.ErrStarting)
 	}
 	builtAt, ok := runner.DatabaseBuiltAt(ctx)
 	return checkDatabaseAge(builtAt, ok, maxAge)
