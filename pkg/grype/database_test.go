@@ -210,10 +210,10 @@ func TestUpdateDatabase_ReadsTheStateFirst(t *testing.T) {
 				defer close(done)
 				r.UpdateDatabase(ctx)
 			}()
-			require.Eventually(t, func() bool { return len(commands(t, r.config.Binary)) == 2 }, 10*time.Second, 5*time.Millisecond)
+			require.Eventually(t, func() bool { return len(commands(t, r.config.Binary)) == 3 }, 10*time.Second, 5*time.Millisecond)
 			cancel()
 			<-done
-			assert.Equal(t, []string{"db status -o json", "db check -o json"}, commands(t, r.config.Binary))
+			assert.Equal(t, []string{"db status -o json", "db check -o json", "db status -o json"}, commands(t, r.config.Binary))
 			assert.True(t, r.DatabaseChecked())
 			_, ok := r.DatabaseBuiltAt(t.Context())
 			assert.Equal(t, usable, ok)
@@ -230,16 +230,20 @@ func TestUpdateDatabase_DamagedDatabase(t *testing.T) {
 	for name, runs := range map[string][]fakeRun{
 		"not valid":        {statusRun(t, damaged, 1), {Args: "db check", Stderr: noHost, ExitCode: 1}},
 		"no update":        {statusRun(t, damaged, 1), checkRun(t, "false")},
+		"failed update":    {statusRun(t, missingStatus, 1), checkRun(t, "true"), {Args: "db update", ExitCode: 1}},
 		"failed with data": {statusRun(t, fmt.Sprintf(`{"built": %q, "valid": true}`, builtAt), 1), {Args: "db check", Stderr: noHost, ExitCode: 1}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := newTestRunner(t, runs...)
-			require.Error(t, r.readDatabaseState(t.Context()))
-			_, ok := r.DatabaseBuiltAt(t.Context())
-			assert.False(t, ok, "after the first look")
-			_ = r.refreshDatabase(t.Context())
-			_, ok = r.DatabaseBuiltAt(t.Context())
-			assert.False(t, ok, "after the update")
+			for look, refresh := range map[string]func(context.Context) error{
+				"at the start": r.readDatabaseState, "later": r.refreshDatabase,
+			} {
+				// The database was fine before.
+				r.databaseBuiltAt.Store(&testBuiltAt)
+				require.Error(t, refresh(t.Context()), look)
+				_, ok := r.DatabaseBuiltAt(t.Context())
+				assert.False(t, ok, look)
+			}
 		})
 	}
 }

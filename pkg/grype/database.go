@@ -77,25 +77,34 @@ func (r *Runner) refreshDatabase(ctx context.Context) error {
 	}
 	defer w.remove()
 
+	var updated bool
+	var duration time.Duration
 	if !r.config.Offline {
-		available, err := r.updateAvailable(ctx, w)
-		if err != nil {
+		if updated, duration, err = r.update(ctx, w); err != nil {
+			// The database can be damaged since the last look, or gone after an
+			// update that failed.
+			_ = r.checkDatabase(ctx, w)
 			return err
 		}
-		if available {
-			duration, err := r.installUpdate(ctx, w)
-			if err != nil {
-				return err
-			}
-			if err := r.checkDatabase(ctx, w); err != nil {
-				return err
-			}
-			builtAt, _ := r.DatabaseBuiltAt(ctx)
-			slog.Info("Updated the vulnerability database", slog.Time("built", builtAt), slog.Duration("duration", duration))
-			return nil
-		}
 	}
-	return r.checkDatabase(ctx, w)
+	if err := r.checkDatabase(ctx, w); err != nil {
+		return err
+	}
+	if updated {
+		builtAt, _ := r.DatabaseBuiltAt(ctx)
+		slog.Info("Updated the vulnerability database", slog.Time("built", builtAt), slog.Duration("duration", duration))
+	}
+	return nil
+}
+
+// update installs a newer database if there is one.
+func (r *Runner) update(ctx context.Context, w *workspace) (updated bool, duration time.Duration, err error) {
+	available, err := r.updateAvailable(ctx, w)
+	if err != nil || !available {
+		return false, 0, err
+	}
+	duration, err = r.installUpdate(ctx, w)
+	return err == nil, duration, err
 }
 
 // databaseEnviron returns the settings of Grype for each run. Without them, any
