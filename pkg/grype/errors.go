@@ -40,6 +40,9 @@ type ScanError struct {
 
 func (e *ScanError) Error() string { return e.Reason }
 
+// UserReason makes the reason the one that the queue shows; see queue.UserError.
+func (e *ScanError) UserReason() string { return e.Reason }
+
 // Retryable reports whether the same scan can succeed a moment later.
 func (e *ScanError) Retryable() bool {
 	switch e.Kind {

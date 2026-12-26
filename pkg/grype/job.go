@@ -24,7 +24,8 @@ func NewJobScanner(runner *Runner, store persistence.Store) *JobScanner {
 
 // Scan makes the one report that the job is for and sets the job to Finished, or
 // to Failed with a reason if another try cannot help. After an error the job is
-// unchanged, and the queue tries it again. The errors have no credentials.
+// unchanged, and the queue tries it again. Only a *ScanError has a reason for the
+// user; errors of the store are internal. The errors have no credentials.
 func (s *JobScanner) Scan(ctx context.Context, key job.ScanJobKey, request harbor.ScanRequest) error {
 	capability, err := jobCapability(key)
 	if err != nil {

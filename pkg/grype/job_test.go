@@ -17,6 +17,18 @@ import (
 
 var _ queue.Scanner = (*JobScanner)(nil)
 
+// requireUserReason checks what the queue shows to the user after err. An empty
+// reason means that err is internal.
+func requireUserReason(t *testing.T, err error, reason string) {
+	t.Helper()
+	require.Error(t, err)
+	userErr, ok := errors.AsType[queue.UserError](err)
+	require.Equal(t, reason != "", ok, err)
+	if ok {
+		require.Equal(t, reason, userErr.UserReason())
+	}
+}
+
 // fakeStore records what a scan writes, in order.
 type fakeStore struct {
 	persistence.Store
@@ -101,6 +113,7 @@ func TestJobScanner_Failures(t *testing.T) {
 				require.NoError(t, err)
 			} else {
 				require.EqualError(t, err, tc.err)
+				requireUserReason(t, err, tc.err)
 			}
 		})
 	}
@@ -115,6 +128,18 @@ func TestJobScanner_Interrupted(t *testing.T) {
 
 	// Without its report, the job must not become Finished.
 	store = &fakeStore{reportErr: errors.New("lost lease")}
-	require.ErrorContains(t, NewJobScanner(newTestRunner(t, scanRuns(t)...), store).Scan(t.Context(), vulnerabilityKey, vulnerabilityAndSBOMRequest()), "lost lease")
+	err := NewJobScanner(newTestRunner(t, scanRuns(t)...), store).Scan(t.Context(), vulnerabilityKey, vulnerabilityAndSBOMRequest())
+	require.ErrorContains(t, err, "lost lease")
+	requireUserReason(t, err, "")
 	assert.Equal(t, []string{"report"}, store.writes)
+}
+
+func TestJobScanner_KeepsInternalErrorsInternal(t *testing.T) {
+	r := newTestRunner(t, scanRuns(t)...)
+	r.config.ReportsDir = "/does/not/exist"
+	store := &fakeStore{}
+	err := NewJobScanner(r, store).Scan(t.Context(), vulnerabilityKey, vulnerabilityAndSBOMRequest())
+	require.ErrorContains(t, err, "/does/not/exist")
+	requireUserReason(t, err, "")
+	assert.Empty(t, store.writes)
 }
