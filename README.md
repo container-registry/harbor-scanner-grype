@@ -44,6 +44,28 @@ What Harbor users notice depends on what the platform does with an adapter that 
 The second case has been tried with Harbor, with no database and with one that was too old. Kubernetes has not been
 tried yet, so the first case describes the program only.
 
+### Database for a site without internet
+
+With `SCANNER_GRYPE_OFFLINE=true` the adapter downloads nothing, so somebody has to bring the database as a file. On a
+computer with internet, ask Grype for the address of the newest one. `IMAGE` is the name of the adapter image:
+
+```bash
+podman run --rm --entrypoint grype "$IMAGE" db list
+```
+
+Download the file behind `DB URL` as `grype-db.tar.zst`, for example with `curl -fL -o grype-db.tar.zst "<DB URL>"`, and
+compare the output of `sha256sum grype-db.tar.zst` with `Checksum`. It has about 240 MB. Take it to the site and import
+it from its directory into the database volume of the adapter, here `grype-db`. This takes a few minutes:
+
+```bash
+podman run --rm --network none --entrypoint grype -e GRYPE_DB_CACHE_DIR=/home/scanner/.cache/grype \
+  -v grype-db:/home/scanner/.cache/grype -v .:/in:ro "$IMAGE" db import /in/grype-db.tar.zst
+```
+
+A running adapter uses the new database without a restart. Repeat this before the database is older than
+`SCANNER_GRYPE_DB_MAX_AGE`, 5 days by default. After that, vulnerability scans fail, and the scan log in Harbor says
+`the vulnerability database was built 1 week ago (max allowed age is 5 days)`, with the real age and limit.
+
 ### Stopping
 
 From SIGTERM or SIGINT on, the adapter refuses new scans with status 503. Running scans get up to 20 seconds to end.
@@ -153,7 +175,7 @@ The user that runs the adapter must be able to read both files, and nobody else 
 | `SCANNER_GRYPE_CACHE_DIR` | `/home/scanner/.cache/grype` | Directory for the vulnerability database, which needs about 4 GB, and room for a second copy during an update. |
 | `SCANNER_GRYPE_REPORTS_DIR` | `/home/scanner/.cache/reports` | Directory for the files of running scans. Each scan needs about the unpacked size of the image. Two adapters must not share it, because an adapter deletes old scan directories in it at start. |
 | `SCANNER_GRYPE_INSECURE` | `false` | Turns off the verification of the TLS certificate of the registry. |
-| `SCANNER_GRYPE_OFFLINE` | `false` | Stops all updates of the vulnerability database. Somebody else must then keep the database in the cache directory current. |
+| `SCANNER_GRYPE_OFFLINE` | `false` | Stops all updates of the vulnerability database. Somebody else must then keep the database in the cache directory current. See [Database for a site without internet](#database-for-a-site-without-internet). |
 | `SCANNER_GRYPE_DB_MAX_AGE` | `120h` | Largest age of the vulnerability database, more than zero. With an older one, or without one, vulnerability scans fail. |
 | `SCANNER_GRYPE_DB_UPDATE_INTERVAL` | `2h` | Time between two checks for a newer vulnerability database, at least `1m`. An update waits for the running scans, and new scans wait for the update. |
 | `SCANNER_GRYPE_DEBUG_MODE` | `true` with log level `debug`, else `false` | Logs the debug output of Syft and Grype, without the registry credentials. |
