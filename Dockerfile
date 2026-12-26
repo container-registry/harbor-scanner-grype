@@ -8,7 +8,7 @@ ARG BASE_IMAGE_DIGEST=sha256:1b7b9f0f0e0a1d2155f531db587cc48ec26aaf97ab64364225f
 
 # Runs on the native runner too: it only downloads and unpacks for TARGETARCH.
 # The digest is the one of the image index. Both golang lines need the same one.
-FROM --platform=$BUILDPLATFORM golang:1.27.3-alpine@sha256:fa3d596898d9f126af7c01d14ee7597bab3f39cccf392ef36b69fe77cd681f18 AS scanners
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS scanners
 
 ARG TARGETARCH
 
@@ -46,7 +46,7 @@ RUN set -eu; \
 # --platform=$BUILDPLATFORM keeps the compiler on the native runner and lets Go
 # cross-compile. Without it a linux/arm64 build runs the whole Go toolchain
 # under QEMU, which is minutes slower for no benefit.
-FROM --platform=$BUILDPLATFORM golang:1.27.3-alpine@sha256:fa3d596898d9f126af7c01d14ee7597bab3f39cccf392ef36b69fe77cd681f18 AS builder
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS builder
 
 WORKDIR /src
 
