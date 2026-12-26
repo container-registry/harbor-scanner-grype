@@ -27,6 +27,11 @@ helm install {{ .Name }} \
 The image tag defaults to the chart's `appVersion`. Set `image.tag` to pin a
 different application release.
 
+The pod is ready only after the first download of the vulnerability database.
+`helm install --wait` can reach its timeout before that and report a failed
+installation. The pod goes on with the download by itself. On a slow connection,
+give Helm more time, for example `--timeout 15m`.
+
 ## Required values
 
 The render fails, with a message that names the value, unless these are set:
@@ -78,6 +83,9 @@ that encrypts registry credentials in Redis. Both are mounted as files.
 If one of these Secrets is deleted, the next upgrade makes a new key: restart
 the pods then, and enter a new API key in Harbor.
 
+`helm uninstall` deletes the generated Secrets, so a new installation has a new
+API key. Harbor shows the scanner as unhealthy until that key is entered there.
+
 A render without access to the cluster cannot generate keys, because each render
 would have other ones. It fails unless both keys come from your own Secrets.
 This is the case with `helm template`, a client-side dry run and Argo CD:
@@ -111,6 +119,16 @@ Interrogation Services, Scanners, and add a scanner:
 kubectl -n NAMESPACE get secret RELEASE-{{ .Name }}-api-key \
   -o jsonpath='{.data.api-key}' | base64 -d
 ```
+
+## Upgrades and scans
+
+A pod that is deleted or replaced, for example by `helm upgrade`, gives its
+running scan 20 seconds to end. A scan that is done by then reaches Harbor as
+usual.
+
+A scan that needs longer is canceled. With one replica no pod answers until the
+new one is ready, so the scan usually ends with an error in Harbor. Start it
+again there.
 
 ## Memory
 

@@ -36,13 +36,15 @@ The adapter is not ready while the vulnerability database is missing, damaged or
 What Harbor users notice depends on what the platform does with an adapter that is not ready:
 
 - Kubernetes sends no requests to a pod whose readiness probe fails. If no other replica is ready, Harbor cannot reach
-  the adapter. Harbor should then show the scanner as unhealthy, and scans cannot start. This includes SBOM scans,
+  the adapter. Harbor then shows the scanner as unhealthy, and scans cannot start. This includes SBOM scans,
   although they do not need the database.
 - Without such a platform, requests still arrive, and the adapter accepts them. A vulnerability scan fails with the
   reason that the database cannot be used, and an SBOM scan works. While a database is being downloaded, all scans wait.
 
-The second case has been tried with Harbor, with no database and with one that was too old. Kubernetes has not been
-tried yet, so the first case describes the program only.
+Both cases have been tried with Harbor. On Kubernetes, the adapter was started for the first time without a way to the
+host of the database. The pod stayed not ready and was not restarted, Harbor showed the scanner as unhealthy, and it
+refused a vulnerability scan. After the host was back, the pod became ready by itself within five minutes. The second
+case was tried with no database and with one that was too old.
 
 ### Database for a site without internet
 
