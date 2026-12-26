@@ -24,9 +24,25 @@ if it cannot reach Redis or run Grype at start.
 The first start downloads the vulnerability database, and the adapter is not ready until that is done. With
 `SCANNER_GRYPE_OFFLINE=true` it becomes ready within a minute after a database is in the cache directory.
 
-On SIGTERM or SIGINT the adapter takes no more requests and waits up to 20 seconds for running scans. A scan that needs
-longer is canceled. It stays in the queue, and an adapter runs it again about a minute later. A second signal ends the
-program at once.
+### Without a usable database
+
+The adapter is not ready while the vulnerability database is missing or older than `SCANNER_GRYPE_DB_MAX_AGE`. What
+Harbor users notice depends on what the platform does with an adapter that is not ready:
+
+- Kubernetes sends no requests to a pod whose readiness probe fails. If no other replica is ready, Harbor cannot reach
+  the adapter. Harbor should then show the scanner as unhealthy, and scans cannot start. This includes SBOM scans,
+  although they do not need the database.
+- Without such a platform, requests still arrive, and the adapter accepts them. A vulnerability scan fails with the
+  reason that the database cannot be used, and an SBOM scan works. While a database is being downloaded, all scans wait.
+
+This describes the program. It has not been tried with Harbor yet.
+
+### Stopping
+
+On SIGTERM or SIGINT the adapter takes no new requests. It gives open requests up to 5 seconds, and then running scans
+up to 20 seconds. A scan that needs longer is canceled. It stays in the queue, and an adapter runs it again about a
+minute later. The canceled run counts as one of the three attempts of the scan. A second signal ends the program at
+once.
 
 ## Configuration
 
