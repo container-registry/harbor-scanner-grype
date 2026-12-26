@@ -59,9 +59,16 @@ func (r *Runner) refreshDatabase(ctx context.Context) error {
 			return err
 		}
 		if available {
-			if err := r.installUpdate(ctx, w); err != nil {
+			duration, err := r.installUpdate(ctx, w)
+			if err != nil {
 				return err
 			}
+			if err := r.checkDatabase(ctx, w); err != nil {
+				return err
+			}
+			builtAt, _ := r.DatabaseBuiltAt(ctx)
+			slog.Info("Updated the vulnerability database", slog.Time("built", builtAt), slog.Duration("duration", duration))
+			return nil
 		}
 	}
 	return r.checkDatabase(ctx, w)
@@ -97,7 +104,13 @@ func (r *Runner) checkDatabase(ctx context.Context, w *workspace) error {
 	if !status.Valid {
 		return &ScanError{ErrorDatabase, "the vulnerability database cannot be used: " + truncate(status.Error, maxDetail)}
 	}
-	return runErr
+	if runErr != nil {
+		return runErr
+	}
+	r.databaseUsable.Do(func() {
+		slog.Info("The vulnerability database can be used", slog.Time("built", status.Built))
+	})
+	return nil
 }
 
 func (r *Runner) updateAvailable(ctx context.Context, w *workspace) (bool, error) {
@@ -131,13 +144,15 @@ func (r *Runner) queryDatabase(ctx context.Context, w *workspace, action string,
 	return nil, incompleteReport("grype", err)
 }
 
-// installUpdate waits for the running scans to end. New ones wait for it.
-func (r *Runner) installUpdate(ctx context.Context, w *workspace) error {
+// installUpdate waits for the running scans to end. New ones wait for it. The
+// returned duration does not include the wait.
+func (r *Runner) installUpdate(ctx context.Context, w *workspace) (time.Duration, error) {
 	r.databaseLock.Lock()
 	defer r.databaseLock.Unlock()
 	slog.Info("Updating the vulnerability database")
+	started := time.Now()
 	_, err := r.runDatabaseCommand(ctx, w, "update")
-	return err
+	return time.Since(started).Round(time.Millisecond), err
 }
 
 func (r *Runner) runDatabaseCommand(ctx context.Context, w *workspace, action string, args ...string) (output, error) {

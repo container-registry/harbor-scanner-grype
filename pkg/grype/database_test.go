@@ -1,6 +1,7 @@
 package grype
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
@@ -117,6 +118,39 @@ func TestRefreshDatabase_Failures(t *testing.T) {
 	}
 }
 
+func TestRefreshDatabase_Logs(t *testing.T) {
+	const (
+		usable  = `level=INFO msg="The vulnerability database can be used" built=2026-12-25T06:20:05.000Z`
+		updated = `level=INFO msg="Updated the vulnerability database" built=2026-12-25T06:20:05.000Z duration=`
+	)
+	count := func(logs *bytes.Buffer) [2]int {
+		return [2]int{strings.Count(logs.String(), usable), strings.Count(logs.String(), updated)}
+	}
+	status := statusRun(t, validStatus, 0)
+
+	logs := captureLogs(t)
+	r := newTestRunner(t, checkRun(t, "true"), status, fakeRun{Args: "db update"})
+	require.NoError(t, r.refreshDatabase(t.Context()))
+	assert.Equal(t, [2]int{1, 1}, count(logs))
+	// Only the first use is new, but each update is.
+	require.NoError(t, r.refreshDatabase(t.Context()))
+	assert.Equal(t, [2]int{1, 2}, count(logs))
+
+	logs.Reset()
+	r = newTestRunner(t, checkRun(t, "false"), status)
+	require.NoError(t, r.refreshDatabase(t.Context()))
+	assert.Equal(t, [2]int{1, 0}, count(logs))
+
+	for _, runs := range [][]fakeRun{
+		{checkRun(t, "true"), {Args: "db update", ExitCode: 1}},
+		{checkRun(t, "true"), {Args: "db update"}, statusRun(t, oldStatus, 1)},
+	} {
+		logs.Reset()
+		require.Error(t, newTestRunner(t, runs...).refreshDatabase(t.Context()))
+		assert.Equal(t, [2]int{}, count(logs))
+	}
+}
+
 func TestCheckDatabase_NotValid(t *testing.T) {
 	r := newTestRunner(t, statusRun(t, missingStatus, 1))
 	r.databaseBuiltAt.Store(&testBuiltAt)
@@ -142,7 +176,10 @@ func TestInstallUpdate_WaitsForScans(t *testing.T) {
 	r := newTestRunner(t, fakeRun{Args: "db update"})
 	r.databaseLock.RLock()
 	done := make(chan error)
-	go func() { done <- r.installUpdate(t.Context(), newTestWorkspace(t)) }()
+	go func() {
+		_, err := r.installUpdate(t.Context(), newTestWorkspace(t))
+		done <- err
+	}()
 	time.Sleep(50 * time.Millisecond)
 	assert.Empty(t, commands(t, r.config.Binary))
 	r.databaseLock.RUnlock()
