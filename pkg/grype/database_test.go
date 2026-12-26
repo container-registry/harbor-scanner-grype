@@ -1,0 +1,170 @@
+package grype
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/container-registry/harbor-scanner-grype/pkg/etc"
+)
+
+// The documents come from Grype 0.124.0.
+const (
+	validStatus   = `{"schemaVersion": "v6.1.11", "built": "2026-12-25T06:20:05Z", "path": "/db/6/vulnerability.db", "valid": true}`
+	missingStatus = `{"schemaVersion": "", "path": "/db/6/vulnerability.db", "valid": false, "error": "database does not exist"}`
+	oldStatus     = `{"built": "2026-12-25T06:20:05Z", "valid": false, "error": "the vulnerability database was built 18 hours ago (max allowed age is 1 hour)"}`
+)
+
+var testBuiltAt = time.Date(2026, 12, 25, 6, 20, 5, 0, time.UTC)
+
+func statusRun(t *testing.T, document string, exitCode int) fakeRun {
+	return fakeRun{Args: "db status", Stdout: writeFile(t, document), ExitCode: exitCode}
+}
+
+func checkRun(t *testing.T, available string) fakeRun {
+	return fakeRun{Args: "db check", Stdout: writeFile(t, `{"currentDB": null, "updateAvailable": `+available+`}`), ExitCode: 100}
+}
+
+// newTestRunner returns a runner whose Grype and Syft do the given runs.
+func newTestRunner(t *testing.T, runs ...fakeRun) *Runner {
+	t.Helper()
+	r, err := NewRunner(etc.Grype{
+		Binary: newFake(t, runs...), SyftBinary: newFake(t, runs...), Timeout: time.Minute,
+		CacheDir: filepath.Join(t.TempDir(), "db"), ReportsDir: filepath.Join(t.TempDir(), "reports"),
+		DBMaxAge: 120 * time.Hour, DBUpdateInterval: 2 * time.Hour,
+	})
+	require.NoError(t, err)
+	return r
+}
+
+// commands returns the arguments of all runs of a fake program.
+func commands(t *testing.T, path string) []string {
+	t.Helper()
+	var lines []string
+	for _, call := range fakeCalls(t, path) {
+		lines = append(lines, strings.Join(call.Args, " "))
+	}
+	return lines
+}
+
+func assertNoWorkspace(t *testing.T, r *Runner) {
+	t.Helper()
+	entries, err := os.ReadDir(r.config.ReportsDir)
+	require.NoError(t, err)
+	assert.Empty(t, entries)
+}
+
+func TestRefreshDatabase(t *testing.T) {
+	status := statusRun(t, validStatus, 0)
+	testCases := []struct {
+		name      string
+		available string
+		offline   bool
+		commands  []string
+	}{
+		{"update", "true", false, []string{"db check -o json", "db update", "db status -o json"}},
+		{"current", "false", false, []string{"db check -o json", "db status -o json"}},
+		{"offline", "true", true, []string{"db status -o json"}},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newTestRunner(t, checkRun(t, tc.available), status, fakeRun{Args: "db update"})
+			r.config.Offline = tc.offline
+			_, ok := r.DatabaseBuiltAt(t.Context())
+			assert.False(t, ok)
+
+			require.NoError(t, r.refreshDatabase(t.Context()))
+			assert.Equal(t, tc.commands, commands(t, r.config.Binary))
+			builtAt, ok := r.DatabaseBuiltAt(t.Context())
+			assert.True(t, ok)
+			assert.Equal(t, testBuiltAt, builtAt)
+			assertNoWorkspace(t, r)
+			for _, call := range fakeCalls(t, r.config.Binary) {
+				assert.Subset(t, call.Env, []string{
+					"GRYPE_DB_CACHE_DIR=" + r.config.CacheDir, "GRYPE_DB_AUTO_UPDATE=false",
+					"GRYPE_DB_VALIDATE_AGE=true", "GRYPE_DB_MAX_ALLOWED_BUILT_AGE=120h0m0s",
+				})
+			}
+		})
+	}
+}
+
+func TestRefreshDatabase_Failures(t *testing.T) {
+	noHost := writeFile(t, "[0000] ERROR unable to check for vulnerability database update: no such host\n")
+	testCases := []struct {
+		name string
+		runs []fakeRun
+		kind ErrorKind
+	}{
+		{"check fails", []fakeRun{{Args: "db check", Stderr: noHost, ExitCode: 1}}, ErrorRegistryUnreachable},
+		{"check without an answer", []fakeRun{{Args: "db check", Stdout: writeFile(t, "{}")}}, ErrorIncompleteReport},
+		{"check without output", []fakeRun{{Args: "db check"}}, ErrorIncompleteReport},
+		{"update fails", []fakeRun{checkRun(t, "true"), {Args: "db update", ExitCode: 1}}, ErrorUnknown},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newTestRunner(t, tc.runs...)
+			assert.Equal(t, tc.kind, scanError(t, r.refreshDatabase(t.Context())).Kind)
+			assertNoWorkspace(t, r)
+		})
+	}
+}
+
+func TestCheckDatabase_NotValid(t *testing.T) {
+	r := newTestRunner(t, statusRun(t, missingStatus, 1))
+	r.databaseBuiltAt.Store(&testBuiltAt)
+	require.EqualError(t, r.checkDatabase(t.Context(), newTestWorkspace(t)), "the vulnerability database cannot be used: database does not exist")
+	_, ok := r.DatabaseBuiltAt(t.Context())
+	assert.False(t, ok)
+
+	r = newTestRunner(t, statusRun(t, oldStatus, 1))
+	require.EqualError(t, r.checkDatabase(t.Context(), newTestWorkspace(t)),
+		"the vulnerability database cannot be used: the vulnerability database was built 18 hours ago (max allowed age is 1 hour)")
+	_, ok = r.DatabaseBuiltAt(t.Context())
+	assert.True(t, ok)
+
+	for _, document := range []string{"", "{}", validStatus[:40]} {
+		r = newTestRunner(t, statusRun(t, document, 0))
+		require.Error(t, r.checkDatabase(t.Context(), newTestWorkspace(t)))
+	}
+	r = newTestRunner(t, statusRun(t, validStatus, 1))
+	require.Error(t, r.checkDatabase(t.Context(), newTestWorkspace(t)))
+}
+
+func TestInstallUpdate_WaitsForScans(t *testing.T) {
+	r := newTestRunner(t, fakeRun{Args: "db update"})
+	r.databaseLock.RLock()
+	done := make(chan error)
+	go func() { done <- r.installUpdate(t.Context(), newTestWorkspace(t)) }()
+	time.Sleep(50 * time.Millisecond)
+	assert.Empty(t, commands(t, r.config.Binary))
+	r.databaseLock.RUnlock()
+	require.NoError(t, <-done)
+	assert.Equal(t, []string{"db update"}, commands(t, r.config.Binary))
+}
+
+func TestUpdateDatabase(t *testing.T) {
+	r := newTestRunner(t, statusRun(t, validStatus, 0))
+	r.config.Offline = true
+	r.UpdateDatabase(t.Context())
+	assert.Equal(t, []string{"db status -o json"}, commands(t, r.config.Binary))
+
+	// Without the reports directory each refresh fails before it starts a
+	// process. The time of the bubble then moves on its own.
+	r.config.Offline = false
+	r.config.ReportsDir = "/does/not/exist"
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), time.Hour)
+		defer cancel()
+		started := time.Now()
+		r.UpdateDatabase(ctx)
+		assert.Equal(t, time.Hour, time.Since(started))
+	})
+}

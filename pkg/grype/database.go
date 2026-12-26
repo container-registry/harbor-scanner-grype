@@ -1,0 +1,156 @@
+package grype
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"os"
+	"time"
+)
+
+const (
+	// databaseTimeout bounds one command, also an update, during which no scan
+	// runs.
+	databaseTimeout       = 15 * time.Minute
+	databaseRetryInterval = 5 * time.Minute
+)
+
+// DatabaseBuiltAt returns the build time of the vulnerability database, or false
+// if there is none. It starts no process, because Harbor asks often.
+func (r *Runner) DatabaseBuiltAt(context.Context) (time.Time, bool) {
+	if builtAt := r.databaseBuiltAt.Load(); builtAt != nil {
+		return *builtAt, true
+	}
+	return time.Time{}, false
+}
+
+// UpdateDatabase keeps the vulnerability database current until ctx ends. It
+// updates at once and then at each interval. In offline mode it only reads the
+// state of the database and returns.
+func (r *Runner) UpdateDatabase(ctx context.Context) {
+	for {
+		wait := r.config.DBUpdateInterval
+		if err := r.refreshDatabase(ctx); err != nil && ctx.Err() == nil {
+			slog.Warn("Refreshing the vulnerability database failed", slog.String("err", err.Error()))
+			wait = min(wait, databaseRetryInterval)
+		}
+		if r.config.Offline {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+		}
+	}
+}
+
+func (r *Runner) refreshDatabase(ctx context.Context) error {
+	w, err := newWorkspace(r.config.ReportsDir)
+	if err != nil {
+		return err
+	}
+	defer w.remove()
+
+	if !r.config.Offline {
+		available, err := r.updateAvailable(ctx, w)
+		if err != nil {
+			return err
+		}
+		if available {
+			if err := r.installUpdate(ctx, w); err != nil {
+				return err
+			}
+		}
+	}
+	return r.checkDatabase(ctx, w)
+}
+
+// databaseEnviron returns the settings of Grype for each run. Without them, any
+// run could start an update.
+func (r *Runner) databaseEnviron() []string {
+	return []string{
+		"GRYPE_DB_CACHE_DIR=" + r.config.CacheDir,
+		"GRYPE_DB_AUTO_UPDATE=false",
+		"GRYPE_DB_VALIDATE_AGE=true",
+		"GRYPE_DB_MAX_ALLOWED_BUILT_AGE=" + r.config.DBMaxAge.String(),
+	}
+}
+
+// checkDatabase returns an error if the database is missing or too old.
+func (r *Runner) checkDatabase(ctx context.Context, w *workspace) error {
+	var status struct {
+		Built time.Time
+		Valid bool
+		Error string
+	}
+	runErr, err := r.queryDatabase(ctx, w, "status", &status)
+	if err != nil {
+		return err
+	}
+	if status.Built.IsZero() {
+		r.databaseBuiltAt.Store(nil)
+	} else {
+		r.databaseBuiltAt.Store(&status.Built)
+	}
+	if !status.Valid {
+		return &ScanError{ErrorDatabase, "the vulnerability database cannot be used: " + truncate(status.Error, maxDetail)}
+	}
+	return runErr
+}
+
+func (r *Runner) updateAvailable(ctx context.Context, w *workspace) (bool, error) {
+	var check struct{ UpdateAvailable *bool }
+	// The exit code is 100 if there is an update.
+	_, err := r.queryDatabase(ctx, w, "check", &check)
+	if err != nil {
+		return false, err
+	}
+	if check.UpdateAvailable == nil {
+		return false, incompleteReport("grype", errors.New("no updateAvailable"))
+	}
+	return *check.UpdateAvailable, nil
+}
+
+// queryDatabase runs a command that prints a small JSON document and decodes it
+// into result. Grype can print the document and still end with an exit code,
+// which is then returned as runErr.
+func (r *Runner) queryDatabase(ctx context.Context, w *workspace, action string, result any) (runErr, err error) {
+	out, runErr := r.runDatabaseCommand(ctx, w, action, "-o", "json")
+	content, err := os.ReadFile(out.stdout)
+	if err == nil {
+		err = json.Unmarshal(content, result)
+	}
+	if err == nil {
+		return runErr, nil
+	}
+	if runErr != nil {
+		return nil, runErr
+	}
+	return nil, incompleteReport("grype", err)
+}
+
+// installUpdate waits for the running scans to end. New ones wait for it.
+func (r *Runner) installUpdate(ctx context.Context, w *workspace) error {
+	r.databaseLock.Lock()
+	defer r.databaseLock.Unlock()
+	slog.Info("Updating the vulnerability database")
+	_, err := r.runDatabaseCommand(ctx, w, "update")
+	return err
+}
+
+func (r *Runner) runDatabaseCommand(ctx context.Context, w *workspace, action string, args ...string) (output, error) {
+	ctx, cancel := context.WithTimeout(ctx, databaseTimeout)
+	defer cancel()
+	out, err := w.run(ctx, command{
+		name:   "db-" + action,
+		binary: r.config.Binary,
+		args:   append([]string{"db", action}, args...),
+		env:    r.databaseEnviron(),
+	})
+	if err != nil {
+		return out, failure(ctx, "grype", out, err, credentials{})
+	}
+	return out, nil
+}
