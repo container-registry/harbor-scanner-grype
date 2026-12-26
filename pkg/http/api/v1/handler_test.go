@@ -28,6 +28,7 @@ func testOptions() Options {
 		Registry:  etc.Registry{AllowedURLs: []string{"https://harbor.example.com:443"}},
 		Refusals:  api.NewRefusalLog(),
 		Ready:     func(context.Context) error { return nil },
+		Stopping:  func() bool { return false },
 		DatabaseUpdatedAt: func(context.Context) (time.Time, bool) {
 			return time.Date(2026, 12, 2, 1, 0, 0, 0, time.FixedZone("CET", 3600)), true
 		},
@@ -83,6 +84,7 @@ func TestNewHandler_RejectsIncompleteOptions(t *testing.T) {
 		"no version":        func(o *Options) { o.Scanner.Version = "" },
 		"no refusal log":    func(o *Options) { o.Refusals = nil },
 		"no readiness":      func(o *Options) { o.Ready = nil },
+		"no stop state":     func(o *Options) { o.Stopping = nil },
 		"no database time":  func(o *Options) { o.DatabaseUpdatedAt = nil },
 		"no enqueuer":       func(o *Options) { o.Enqueuer = nil },
 		"no store":          func(o *Options) { o.Store = nil },

@@ -21,14 +21,18 @@ import (
 
 const (
 	startTimeout = 30 * time.Second
-	// The two stop timeouts together are below the 30 seconds that Kubernetes
+	// The three stop timeouts together are below the 30 seconds that Kubernetes
 	// gives a pod by default.
-	requestTimeout = 5 * time.Second
-	scanTimeout    = 20 * time.Second
+	scanTimeout = 20 * time.Second
+	// reportTimeout is how long the API stays open after the end of a scan. It is
+	// longer than the 5 seconds between two requests of Harbor for a report.
+	reportTimeout  = 6 * time.Second
+	requestTimeout = 3 * time.Second
 )
 
-// Run runs the adapter until ctx is done, and then lets running requests and
-// scans finish for a limited time. An error means that it could not start or
+// Run runs the adapter until ctx is done. It then refuses new scans and lets the
+// running ones finish for a limited time. The API stays open until Harbor had
+// the time to get their reports. An error means that it could not start or
 // could not serve. The config must come from etc.GetConfig.
 func Run(ctx context.Context, config etc.Config, build etc.BuildInfo) error {
 	// The secrets in the config print as "[redacted]".
@@ -69,24 +73,26 @@ func Run(ctx context.Context, config etc.Config, build etc.BuildInfo) error {
 	}
 
 	slog.Info("Stopping the adapter")
+	stopSlots(slots, scanTimeout)
+	time.Sleep(time.Until(lastScan(slots).Add(reportTimeout)))
 	shutdown, cancel := context.WithTimeout(context.WithoutCancel(ctx), requestTimeout)
 	defer cancel()
 	if err := server.Shutdown(shutdown); err != nil {
 		slog.Warn("Some requests did not finish", slog.String("err", err.Error()))
 	}
-	stopSlots(slots, scanTimeout)
 	return nil
 }
 
 // assemble checks what the adapter needs and connects its parts. It starts
-// nothing that keeps running.
+// nothing that keeps running. The API refuses new scans once ctx is done.
 func assemble(ctx context.Context, config etc.Config, build etc.BuildInfo, rdb *redis.Client, runner *grype.Runner) ([]*slot, *api.Server, error) {
-	ctx, cancel := context.WithTimeout(ctx, startTimeout)
+	stopping := func() bool { return ctx.Err() != nil }
+	startCtx, cancel := context.WithTimeout(ctx, startTimeout)
 	defer cancel()
-	if err := queue.CheckBackend(ctx, rdb); err != nil {
+	if err := queue.CheckBackend(startCtx, rdb); err != nil {
 		return nil, nil, err
 	}
-	scanner, err := runner.Scanner(ctx)
+	scanner, err := runner.Scanner(startCtx)
 	if err != nil {
 		return nil, nil, fmt.Errorf("asking Grype for its version: %w", err)
 	}
@@ -107,6 +113,7 @@ func assemble(ctx context.Context, config etc.Config, build etc.BuildInfo, rdb *
 		Ready: func(ctx context.Context) error {
 			return ready(ctx, slots, runner, config.Grype.DBMaxAge)
 		},
+		Stopping:          stopping,
 		DatabaseUpdatedAt: runner.DatabaseBuiltAt,
 		Enqueuer:          queue.NewEnqueuer(config.JobQueue, store, encryptionKey),
 		Store:             store,
@@ -127,4 +134,14 @@ func stopSlots(slots []*slot, timeout time.Duration) {
 		stopping.Go(func() { s.stop(ctx) })
 	}
 	stopping.Wait()
+}
+
+// lastScan returns when the last scan of the stopped slots ended.
+func lastScan(slots []*slot) (last time.Time) {
+	for _, s := range slots {
+		if s.ended.After(last) {
+			last = s.ended
+		}
+	}
+	return last
 }

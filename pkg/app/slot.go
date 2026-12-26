@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"time"
 
 	"github.com/redis/go-redis/v9"
 
@@ -24,6 +25,8 @@ type slot struct {
 	// scanning belongs to the only consumer of the worker. It is true from the
 	// start of a scan until its delivery is acknowledged or stays in the queue.
 	scanning bool
+	// ended is when the last scan got its final status. Read it only after stop.
+	ended time.Time
 }
 
 func newSlot(config etc.Config, rdb *redis.Client, store persistence.Store, scanner queue.Scanner, encryptionKey [32]byte) *slot {
@@ -55,6 +58,7 @@ func (s *slot) Scan(ctx context.Context, key job.ScanJobKey, request harbor.Scan
 // Acknowledge implements persistence.Store.
 func (s *slot) Acknowledge(ctx context.Context, key job.ScanJobKey, stream, group, deliveryID string) error {
 	defer s.release()
+	s.ended = time.Now()
 	return s.Store.Acknowledge(ctx, key, stream, group, deliveryID)
 }
 

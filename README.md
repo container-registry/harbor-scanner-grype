@@ -45,8 +45,12 @@ nor without it.
 
 ### Stopping
 
-On SIGTERM or SIGINT the adapter takes no new requests. It gives open requests up to 5 seconds, and then running scans
-up to 20 seconds. A scan that needs longer is canceled. It stays in the queue, and an adapter runs it again about a
+On SIGTERM or SIGINT the adapter refuses new scans with status 503 and gives running scans up to 20 seconds. Reports,
+metadata and the probes stay available during that time, and until 6 seconds after the end of the last scan, because
+Harbor asks for a report every 5 seconds. Then the API closes, and open requests get up to 3 seconds. The whole stop
+takes up to 29 seconds, so give the container at least 30 seconds before it is killed.
+
+A scan that needs longer than the 20 seconds is canceled. It stays in the queue, and an adapter runs it again about a
 minute later. The canceled run counts as one of the three attempts of the scan. A second signal ends the program at
 once.
 

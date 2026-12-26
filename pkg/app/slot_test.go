@@ -133,6 +133,7 @@ func TestSlot_StopLetsTheRunningScanFinish(t *testing.T) {
 	receive(t, stopped)
 
 	assert.Equal(t, job.Finished, s.job(t, first).Status)
+	assert.WithinDuration(t, time.Now(), lastScan([]*slot{{}, s.slot, {}}), 10*time.Second)
 	assert.Equal(t, int64(1), s.queued(t), "the finished scan is acknowledged, the other one is not")
 	assert.NotEqual(t, job.Finished, s.job(t, second).Status)
 	assert.Empty(t, s.started, "no scan starts after stop")
@@ -149,6 +150,7 @@ func TestSlot_StopCancelsAScanThatTakesTooLong(t *testing.T) {
 	receive(t, s.stopAsync(ctx))
 	assert.Equal(t, job.Pending, s.job(t, key).Status)
 	assert.Equal(t, int64(1), s.queued(t), "the scan stays in the queue")
+	assert.Zero(t, lastScan([]*slot{s.slot}), "there is no report to wait for")
 }
 
 func TestSlot_StopWithoutAScan(t *testing.T) {

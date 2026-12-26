@@ -218,13 +218,26 @@ func TestRun_StopWaitsForTheScan(t *testing.T) {
 	require.Eventually(t, func() bool { return workspaces() == 1 }, 10*time.Second, 10*time.Millisecond)
 
 	a.cancel()
-	require.Eventually(t, func() bool {
-		_, err := net.Dial("tcp", strings.TrimPrefix(a.url, "http://"))
-		return err != nil
-	}, 10*time.Second, 10*time.Millisecond, "the API takes no more requests")
+	code, body := a.call(t, http.MethodPost, "/api/v1/scan", apiKey, "", scanRequest("https://core.harbor.domain"))
+	assert.Equal(t, http.StatusServiceUnavailable, code)
+	assert.JSONEq(t, `{"error": {"message": "the adapter is stopping, start the scan again later"}}`, body)
+	for _, open := range []string{"/api/v1/metadata", "/probe/healthy", "/probe/ready"} {
+		code, _ = a.call(t, http.MethodGet, open, apiKey, "", "")
+		assert.Equal(t, http.StatusOK, code, open)
+	}
+	mimeType := harbor.MimeTypeSecurityVulnerabilityReport.String()
+	code, _ = a.call(t, http.MethodGet, path, apiKey, mimeType, "")
+	assert.Equal(t, http.StatusFound, code)
 	assert.Empty(t, a.done)
+
+	// Harbor asks again after 5 seconds, when the scan has long ended.
 	require.NoError(t, os.Remove(a.hold))
+	time.Sleep(5 * time.Second)
+	code, body = a.call(t, http.MethodGet, path, apiKey, mimeType, "")
+	assert.Equal(t, http.StatusOK, code, body)
 	require.NoError(t, receive(t, a.done))
+	_, err := net.Dial("tcp", strings.TrimPrefix(a.url, "http://"))
+	require.Error(t, err, "the API is closed")
 
 	assert.Zero(t, workspaces())
 	id := strings.Split(path, "/")[4]

@@ -44,6 +44,12 @@ type requestedCapability struct {
 }
 
 func (h *handler) acceptScanRequest(res http.ResponseWriter, req *http.Request) {
+	if h.Stopping() {
+		h.WriteJSONError(res, harbor.Error{
+			HTTPCode: http.StatusServiceUnavailable, Message: "the adapter is stopping, start the scan again later",
+		})
+		return
+	}
 	var wire scanRequest
 	if err := h.ReadJSON(res, req, &wire); err != nil {
 		h.WriteJSONError(res, *err)
