@@ -204,7 +204,7 @@ func TestRun(t *testing.T) {
 		assert.NotContains(t, a.logs.String(), secret)
 	}
 	assert.Contains(t, a.logs.String(), "[redacted]")
-	assert.NotContains(t, a.logs.String(), "there is no vulnerability database yet")
+	assert.NotContains(t, a.logs.String(), "there is no usable vulnerability database")
 }
 
 func TestRun_StopWaitsForTheScan(t *testing.T) {

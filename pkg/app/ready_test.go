@@ -51,11 +51,16 @@ func TestReady(t *testing.T) {
 	require.Eventually(t, func() bool { return s.worker.Active() == nil }, 10*time.Second, 5*time.Millisecond)
 	require.ErrorIs(t, isReady(), v1.ErrStarting)
 	runner.UpdateDatabase(t.Context())
-	require.ErrorContains(t, isReady(), "no vulnerability database")
+	require.ErrorContains(t, isReady(), "no usable vulnerability database")
 	require.NotErrorIs(t, isReady(), v1.ErrStarting)
 	writeStatus(t, statusFile, time.Now())
 	runner.UpdateDatabase(t.Context())
 	require.NoError(t, isReady())
+
+	damaged := fmt.Sprintf(`{"built": %q, "valid": false, "error": "bad db checksum"}`, time.Now().Format(time.RFC3339))
+	require.NoError(t, os.WriteFile(statusFile, []byte(damaged), 0o600))
+	runner.UpdateDatabase(t.Context())
+	require.ErrorContains(t, isReady(), "no usable vulnerability database")
 }
 
 // In offline mode, somebody else can bring the database after the start.
@@ -78,6 +83,6 @@ func TestWatchDatabase_Offline(t *testing.T) {
 
 func TestCheckDatabaseAge(t *testing.T) {
 	require.NoError(t, checkDatabaseAge(time.Now().Add(-time.Hour), true, 2*time.Hour))
-	require.ErrorContains(t, checkDatabaseAge(time.Time{}, false, 2*time.Hour), "no vulnerability database")
+	require.ErrorContains(t, checkDatabaseAge(time.Time{}, false, 2*time.Hour), "no usable vulnerability database")
 	require.ErrorContains(t, checkDatabaseAge(time.Now().Add(-3*time.Hour), true, 2*time.Hour), "3h0m0s old")
 }

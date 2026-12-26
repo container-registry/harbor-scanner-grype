@@ -36,7 +36,7 @@ func ready(ctx context.Context, slots []*slot, runner *grype.Runner, maxAge time
 
 func checkDatabaseAge(builtAt time.Time, ok bool, maxAge time.Duration) error {
 	if !ok {
-		return errors.New("there is no vulnerability database yet")
+		return errors.New("there is no usable vulnerability database")
 	}
 	if age := time.Since(builtAt); age > maxAge {
 		return fmt.Errorf("the vulnerability database is %s old, the limit is %s", age.Round(time.Minute), maxAge)

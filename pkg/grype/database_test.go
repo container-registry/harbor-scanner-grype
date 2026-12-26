@@ -181,7 +181,9 @@ func TestCheckDatabase_NotValid(t *testing.T) {
 	_, ok := r.DatabaseBuiltAt(t.Context())
 	assert.False(t, ok)
 
+	// The build time of an old database stays known, because it is the reason.
 	r = newTestRunner(t, statusRun(t, oldStatus, 1))
+	r.config.DBMaxAge = time.Hour
 	require.EqualError(t, r.checkDatabase(t.Context(), newTestWorkspace(t)),
 		"the vulnerability database cannot be used: the vulnerability database was built 18 hours ago (max allowed age is 1 hour)")
 	_, ok = r.DatabaseBuiltAt(t.Context())
@@ -215,6 +217,29 @@ func TestUpdateDatabase_ReadsTheStateFirst(t *testing.T) {
 			assert.True(t, r.DatabaseChecked())
 			_, ok := r.DatabaseBuiltAt(t.Context())
 			assert.Equal(t, usable, ok)
+		})
+	}
+}
+
+// Grype also tells the build time of a database that it cannot use. Without the
+// host of the database, nothing replaces such a database.
+func TestUpdateDatabase_DamagedDatabase(t *testing.T) {
+	builtAt := time.Now().Add(-time.Hour).Format(time.RFC3339)
+	damaged := fmt.Sprintf(`{"built": %q, "valid": false, "error": "bad db checksum"}`, builtAt)
+	noHost := writeFile(t, "[0000] ERROR unable to check for vulnerability database update: no such host\n")
+	for name, runs := range map[string][]fakeRun{
+		"not valid":        {statusRun(t, damaged, 1), {Args: "db check", Stderr: noHost, ExitCode: 1}},
+		"no update":        {statusRun(t, damaged, 1), checkRun(t, "false")},
+		"failed with data": {statusRun(t, fmt.Sprintf(`{"built": %q, "valid": true}`, builtAt), 1), {Args: "db check", Stderr: noHost, ExitCode: 1}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newTestRunner(t, runs...)
+			require.Error(t, r.readDatabaseState(t.Context()))
+			_, ok := r.DatabaseBuiltAt(t.Context())
+			assert.False(t, ok, "after the first look")
+			_ = r.refreshDatabase(t.Context())
+			_, ok = r.DatabaseBuiltAt(t.Context())
+			assert.False(t, ok, "after the update")
 		})
 	}
 }

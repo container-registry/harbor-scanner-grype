@@ -17,7 +17,8 @@ const (
 )
 
 // DatabaseBuiltAt returns the build time of the vulnerability database, or false
-// if there is none. It starts no process, because Harbor asks often.
+// if there is none or it is damaged. The database can be too old. This starts no
+// process, because Harbor asks often.
 func (r *Runner) DatabaseBuiltAt(context.Context) (time.Time, bool) {
 	if builtAt := r.databaseBuiltAt.Load(); builtAt != nil {
 		return *builtAt, true
@@ -119,7 +120,10 @@ func (r *Runner) checkDatabase(ctx context.Context, w *workspace) error {
 	if err != nil {
 		return err
 	}
-	if status.Built.IsZero() {
+	// Grype also tells the build time of a damaged database. Only one that is too
+	// old may keep it, because the readiness check compares the age itself.
+	usable := status.Valid && runErr == nil
+	if status.Built.IsZero() || !usable && time.Since(status.Built) <= r.config.DBMaxAge {
 		r.databaseBuiltAt.Store(nil)
 	} else {
 		r.databaseBuiltAt.Store(&status.Built)
