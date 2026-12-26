@@ -4,9 +4,11 @@ package harbor
 import (
 	"encoding/json"
 	"fmt"
-	"net/url"
 	"os"
+	"strings"
 	"time"
+
+	"github.com/container-registry/harbor-scanner-grype/pkg/registry"
 )
 
 // Severity represents the severity of an image or component in terms of vulnerability.
@@ -112,24 +114,16 @@ type ScanRequest struct {
 }
 
 // GetImageRef returns the image reference for this ScanRequest and whether the
-// registry is served over plain HTTP.
+// registry is served over plain HTTP. The host and port are in the form of
+// registry.NormalizeURL.
 // Example: core.harbor.domain:443/scanners/mysql@sha256:3b00a364fb74246ca119d16111eb62f7302b2ff66d51e373c2bb209f8a1f3b9e
 func (c ScanRequest) GetImageRef() (imageRef string, nonSSL bool, err error) {
-	registryURL, err := url.Parse(c.Registry.URL)
+	registryURL, err := registry.NormalizeURL(c.Registry.URL)
 	if err != nil {
 		return "", false, fmt.Errorf("parsing registry URL: %w", err)
 	}
-
-	port := registryURL.Port()
-	if port == "" && registryURL.Scheme == "http" {
-		port = "80"
-	}
-	if port == "" && registryURL.Scheme == "https" {
-		port = "443"
-	}
-
-	imageRef = fmt.Sprintf("%s:%s/%s@%s", registryURL.Hostname(), port, c.Artifact.Repository, c.Artifact.Digest)
-	return imageRef, registryURL.Scheme == "http", nil
+	scheme, authority, _ := strings.Cut(registryURL, "://")
+	return fmt.Sprintf("%s/%s@%s", authority, c.Artifact.Repository, c.Artifact.Digest), scheme == "http", nil
 }
 
 type ScanResponse struct {

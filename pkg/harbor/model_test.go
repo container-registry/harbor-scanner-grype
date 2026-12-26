@@ -18,6 +18,9 @@ func TestScanRequest_GetImageRef(t *testing.T) {
 		{"HTTP with port", "http://harbor-registry:5000", "harbor-registry:5000/library/mongo@test:ABC", true},
 		{"HTTPS without port", "https://core.harbor.domain", "core.harbor.domain:443/library/mongo@test:ABC", false},
 		{"HTTPS with port", "https://core.harbor.domain:8443", "core.harbor.domain:8443/library/mongo@test:ABC", false},
+		{"IPv6 without port", "https://[2001:db8::1]", "[2001:db8::1]:443/library/mongo@test:ABC", false},
+		{"IPv6 with port", "http://[2001:DB8:0::1]:5000", "[2001:db8::1]:5000/library/mongo@test:ABC", true},
+		{"upper case and trailing slash", "HTTPS://Core.Harbor.Domain/", "core.harbor.domain:443/library/mongo@test:ABC", false},
 	}
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -32,8 +35,11 @@ func TestScanRequest_GetImageRef(t *testing.T) {
 		})
 	}
 
-	_, _, err := ScanRequest{Registry: Registry{URL: `"http://foo%bar@www.example.com/"`}}.GetImageRef()
-	assert.ErrorContains(t, err, "parsing registry URL")
+	for _, rawURL := range []string{`"http://foo%bar@www.example.com/"`, "https://user:s3cret@core.harbor.domain", "https://core.harbor.domain/v2"} {
+		_, _, err := ScanRequest{Registry: Registry{URL: rawURL}}.GetImageRef()
+		require.ErrorContains(t, err, "parsing registry URL")
+		assert.NotContains(t, err.Error(), "s3cret")
+	}
 }
 
 func TestSeverity_JSON(t *testing.T) {
