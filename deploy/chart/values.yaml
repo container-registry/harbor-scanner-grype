@@ -122,15 +122,17 @@ service:
   # -- Port on which the adapter listens.
   targetPort: 8080
 
-# -- Seconds between the stop signal and the kill. The adapter needs up to 25 to finish running requests and scans.
-terminationGracePeriodSeconds: 30
+# -- Seconds between the stop signal and the kill. The adapter needs up to 29 to finish running scans and to hand out their reports.
+terminationGracePeriodSeconds: 40
 
-# PROVISIONAL: these numbers are placeholders until the whole pod is measured.
-# -- Resource requests and limits. The values are provisional and not measured yet. Syft and Grype run in this container, so large images and a higher `workerConcurrency` need more memory.
+# The memory values come from scans of node:20 (about 5700 findings), one at a
+# time: the adapter needed up to 666 MiB. With a limit of 1 GiB 4 of 4 scans
+# worked, with 768 MiB 1 of 2, and with 512 MiB none.
+# -- Resource requests and limits. Syft and Grype run in this container. The memory values are for `workerConcurrency: 1`, see [Memory](#memory).
 resources:
   requests:
     cpu: 50m
-    memory: 512Mi
+    memory: 1Gi
   limits:
     memory: 2Gi
 

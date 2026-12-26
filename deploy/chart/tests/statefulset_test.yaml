@@ -41,6 +41,12 @@ tests:
           path: spec.template.spec.containers[0].securityContext.capabilities.drop
           content: ALL
 
+  - it: requests the measured memory
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources
+          value: {requests: {cpu: 50m, memory: 1Gi}, limits: {memory: 2Gi}}
+
   - it: sets resources from values
     set:
       resources.limits.memory: 256Mi

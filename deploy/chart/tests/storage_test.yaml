@@ -86,4 +86,4 @@ tests:
           value: 65532
       - equal:
           path: spec.template.spec.terminationGracePeriodSeconds
-          value: 30
+          value: 40

@@ -91,6 +91,19 @@ kubectl -n NAMESPACE get secret RELEASE-harbor-scanner-grype-api-key \
   -o jsonpath='{.data.api-key}' | base64 -d
 ```
 
+## Memory
+
+The default memory values were measured with scans of `node:20`, which has about
+5700 findings, one scan at a time. The adapter needed up to 666 MiB, not counting
+the file cache. With a limit of 1 GiB 4 of 4 scans worked, with 768 MiB 1 of 2,
+and with 512 MiB none. The request is therefore 1 GiB, and the limit is 2 GiB.
+
+Larger images need more. More than one scan at a time was not measured. As an
+estimate, add 1 GiB to both values for each step of `workerConcurrency` above 1.
+
+The database is about 4 GB and fills the file cache, so the memory use of the
+container is often shown close to the limit. The kernel can take that part back.
+
 ## Verifying the chart signature
 
 Every released chart is signed keyless with Sigstore from the release workflow,
@@ -188,7 +201,7 @@ Kubernetes: `>=1.28.0-0`
 | registry.insecureAllowAny | bool | `false` | Insecure, for tests only. Lets a scan request name any host that the pod can reach. Cannot be combined with `registry.allowedURLs`. |
 | replicaCount | int | `1` | Number of replicas. Each one has its own vulnerability database. |
 | reports.sizeLimit | string | `"10Gi"` | Size limit of the `emptyDir` for running scans. Each one needs about the unpacked size of its image, and Kubernetes evicts the pod if the total is higher. |
-| resources | object | `{"limits":{"memory":"2Gi"},"requests":{"cpu":"50m","memory":"512Mi"}}` | Resource requests and limits. The values are provisional and not measured yet. Syft and Grype run in this container, so large images and a higher `workerConcurrency` need more memory. |
+| resources | object | `{"limits":{"memory":"2Gi"},"requests":{"cpu":"50m","memory":"1Gi"}}` | Resource requests and limits. Syft and Grype run in this container. The memory values are for `workerConcurrency: 1`, see [Memory](#memory). |
 | securityContext | object | `{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true,"runAsNonRoot":true}` | Container security context. The defaults satisfy the restricted Pod Security Standard. |
 | service.port | int | `8080` | Service port. |
 | service.targetPort | int | `8080` | Port on which the adapter listens. |
@@ -204,7 +217,7 @@ Kubernetes: `>=1.28.0-0`
 | startupProbe.periodSeconds | int | `2` | Seconds between startup probes. |
 | storeEncryption.existingSecret | string | `""` | Name of a Secret with the key that encrypts registry credentials in Redis: 32 random bytes in base64. If empty, the chart generates it like the API key. |
 | storeEncryption.existingSecretKey | string | `"store-key"` | Key of the encryption key in `storeEncryption.existingSecret`. |
-| terminationGracePeriodSeconds | int | `30` | Seconds between the stop signal and the kill. The adapter needs up to 25 to finish running requests and scans. |
+| terminationGracePeriodSeconds | int | `40` | Seconds between the stop signal and the kill. The adapter needs up to 29 to finish running scans and to hand out their reports. |
 | tls.existingSecret | string | `""` | Name of a Secret of type `kubernetes.io/tls` with the certificate of the API. If empty, the API uses plain HTTP. |
 | tolerations | list | `[]` | Tolerations for pod placement. |
 | workerConcurrency | int | `1` | Scans that one replica runs at the same time. From 5 on, also raise `SCANNER_REDIS_POOL_MAX_ACTIVE` through `extraEnv`. |

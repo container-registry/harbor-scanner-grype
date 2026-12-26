@@ -95,6 +95,19 @@ kubectl -n NAMESPACE get secret RELEASE-{{ .Name }}-api-key \
   -o jsonpath='{.data.api-key}' | base64 -d
 ```
 
+## Memory
+
+The default memory values were measured with scans of `node:20`, which has about
+5700 findings, one scan at a time. The adapter needed up to 666 MiB, not counting
+the file cache. With a limit of 1 GiB 4 of 4 scans worked, with 768 MiB 1 of 2,
+and with 512 MiB none. The request is therefore 1 GiB, and the limit is 2 GiB.
+
+Larger images need more. More than one scan at a time was not measured. As an
+estimate, add 1 GiB to both values for each step of `workerConcurrency` above 1.
+
+The database is about 4 GB and fills the file cache, so the memory use of the
+container is often shown close to the limit. The kernel can take that part back.
+
 ## Verifying the chart signature
 
 Every released chart is signed keyless with Sigstore from the release workflow,
