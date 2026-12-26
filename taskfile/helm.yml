@@ -11,6 +11,8 @@ vars:
   CHART_DIR: deploy/chart
   CHART_NAME:
     sh: awk -F'[:[:space:]]+' '$1 == "name" { print $2; exit }' deploy/chart/Chart.yaml
+  # For the tasks that render one install. Values that the chart requires belong there.
+  RENDER_VALUES: '{{.CHART_DIR}}/ci/default-values.yaml'
   # Repo-owned yamllint config for chart-testing: release-please's Chart.yaml
   # stamping style fails ct's shipped strict conf.
   CT_LINT_CONF: '{{.CT_LINT_CONF | default "taskfile/ct-lintconf.yaml"}}'
@@ -24,8 +26,8 @@ tasks:
     cmd: helm lint --strict {{.CHART_DIR}}
 
   template:
-    desc: Render the default values and fail on any template error
-    cmd: helm template test {{.CHART_DIR}} > /dev/null
+    desc: Render the smallest set of values and fail on any template error
+    cmd: helm template test {{.CHART_DIR}} -f {{.RENDER_VALUES}} > /dev/null
 
   lint:ct:
     desc: chart-testing lint (Chart.yaml schema, yamllint, every ci/*-values.yaml renders)
@@ -156,7 +158,7 @@ tasks:
       set -eu
       scan="$(mktemp -d "${TMPDIR:-/tmp}/chart-trivy.XXXXXX")"
       trap 'rm -rf "${scan}"' EXIT
-      helm template test {{.CHART_DIR}} > "${scan}/manifests.yaml"
+      helm template test {{.CHART_DIR}} -f {{.RENDER_VALUES}} > "${scan}/manifests.yaml"
       if command -v trivy >/dev/null 2>&1; then
         trivy config "${scan}/manifests.yaml" \
           --ignorefile {{.CHART_DIR}}/.trivyignore --severity HIGH,CRITICAL --exit-code 1
@@ -181,7 +183,7 @@ tasks:
       esac
       scan="$(mktemp -d "${TMPDIR:-/tmp}/chart-trivy.XXXXXX")"
       trap 'rm -rf "${scan}"' EXIT
-      helm template test {{.CHART_DIR}} > "${scan}/manifests.yaml"
+      helm template test {{.CHART_DIR}} -f {{.RENDER_VALUES}} > "${scan}/manifests.yaml"
       if command -v trivy >/dev/null 2>&1; then
         trivy config "${scan}/manifests.yaml" \
           --ignorefile {{.CHART_DIR}}/.trivyignore \
