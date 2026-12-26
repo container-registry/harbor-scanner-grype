@@ -35,7 +35,7 @@ var (
 	MimeTypeSecurityVulnerabilityReport = newMIMEType("vnd.security.vulnerability.report", "1.1")
 	MimeTypeSecuritySBOMReport          = newMIMEType("vnd.security.sbom.report+json", "1.0")
 	MimeTypeMetadata                    = newMIMEType("vnd.scanner.adapter.metadata+json", "1.0")
-	MimeTypeError                       = newMIMEType("vnd.scanner.adapter.error", "1.0")
+	MimeTypeError                       = newMIMEType("vnd.scanner.adapter.error+json", "1.0")
 )
 
 func newMIMEType(subtype, version string) MIMEType {

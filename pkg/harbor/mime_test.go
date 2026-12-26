@@ -12,6 +12,7 @@ func TestMIMEType_String(t *testing.T) {
 	assert.Equal(t, "application/vnd.oci.image.manifest.v1+json", MimeTypeOCIImageManifest.String())
 	assert.Equal(t, "application/vnd.security.vulnerability.report; version=1.1", MimeTypeSecurityVulnerabilityReport.String())
 	assert.Equal(t, "application/vnd.security.sbom.report+json; version=1.0", MimeTypeSecuritySBOMReport.String())
+	assert.Equal(t, "application/vnd.scanner.adapter.error+json; version=1.0", MimeTypeError.String())
 	assert.Empty(t, MIMEType{}.String())
 }
 

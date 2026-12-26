@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -83,11 +84,10 @@ func (s stubStore) Get(_ context.Context, key job.ScanJobKey) (*job.ScanJob, err
 	return &job.ScanJob{Key: key, Status: job.Finished, Report: s.report}, nil
 }
 
-// get sends a request the way Harbor does and decodes the response into
-// target. A field that target does not have is an error.
-func get(t *testing.T, report harbor.ScanReport, target, accept string, response any) {
+const apiKey = "api-key-0123456789-0123456789-01"
+
+func newHandler(t *testing.T, report harbor.ScanReport) http.Handler {
 	t.Helper()
-	const apiKey = "api-key-0123456789-0123456789-01"
 	handler, err := v1.NewHandler(v1.Options{
 		Auth:              etc.APIAuth{APIKey: apiKey},
 		Registry:          etc.Registry{AllowedURLs: []string{"https://harbor.example.com:443"}},
@@ -98,12 +98,18 @@ func get(t *testing.T, report harbor.ScanReport, target, accept string, response
 		Store:             stubStore{report: report},
 	})
 	require.NoError(t, err)
+	return handler
+}
 
+// get sends a request the way Harbor does and decodes the response into
+// target. A field that target does not have is an error.
+func get(t *testing.T, report harbor.ScanReport, target, accept string, response any) {
+	t.Helper()
 	req := httptest.NewRequest(http.MethodGet, target, nil)
 	req.Header.Set("X-ScannerAdapter-API-Key", apiKey)
 	req.Header.Set("Accept", accept)
 	recorder := httptest.NewRecorder()
-	handler.ServeHTTP(recorder, req)
+	newHandler(t, report).ServeHTTP(recorder, req)
 	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
 	assert.Equal(t, accept, recorder.Header().Get("Content-Type"))
 
@@ -183,6 +189,33 @@ func TestSBOMReport(t *testing.T) {
 			assert.False(t, got.GeneratedAt.IsZero())
 			assert.Equal(t, mediaType, got.MediaType)
 			assert.Equal(t, map[string]any{"name": "mongo"}, got.SBOM)
+		})
+	}
+}
+
+func TestErrorResponse(t *testing.T) {
+	for name, tc := range map[string]struct {
+		apiKey string
+		status int
+	}{
+		"refused by the key check": {"", http.StatusUnauthorized},
+		"refused by the handler":   {apiKey, http.StatusBadRequest},
+	} {
+		t.Run(name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, "/api/v1/scan", strings.NewReader("{"))
+			req.Header.Set("X-ScannerAdapter-API-Key", tc.apiKey)
+			recorder := httptest.NewRecorder()
+			newHandler(t, harbor.ScanReport{}).ServeHTTP(recorder, req)
+
+			assert.Equal(t, tc.status, recorder.Code)
+			assert.Equal(t, "application/vnd.scanner.adapter.error+json; version=1.0", recorder.Header().Get("Content-Type"))
+			var response struct {
+				Error struct {
+					Message string `json:"message"`
+				} `json:"error"`
+			}
+			require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &response))
+			assert.NotEmpty(t, response.Error.Message)
 		})
 	}
 }
