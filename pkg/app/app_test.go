@@ -17,7 +17,6 @@ import (
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
-	"github.com/alicebob/miniredis/v2/server"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -71,16 +70,6 @@ exec /bin/cat '`+testdata+`/syft-debian.json'
 `, 0o700)
 
 	a.backend = miniredis.RunT(t)
-	// The in-memory server does not have this command.
-	a.backend.Server().SetPreHook(func(peer *server.Peer, cmd string, _ ...string) bool {
-		if cmd != "COMMAND" {
-			return false
-		}
-		peer.WriteLen(1)
-		peer.WriteLen(1)
-		peer.WriteBulk("xautoclaim")
-		return true
-	})
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	require.NoError(t, listener.Close())
@@ -313,7 +302,7 @@ func TestRun_StartErrors(t *testing.T) {
 		expected string
 	}{
 		{"Redis URL", func(c *etc.Config) { c.RedisPool.URL = "http://localhost" }, "SCANNER_REDIS_URL: invalid redis URL scheme"},
-		{"no Redis", func(c *etc.Config) { c.RedisPool.URL = "redis://127.0.0.1:1" }, "checking the commands of the Redis server"},
+		{"no Redis", func(c *etc.Config) { c.RedisPool.URL = "redis://127.0.0.1:1" }, "checking the XAUTOCLAIM command of the Redis server"},
 		{"no Grype", func(c *etc.Config) { c.Grype.Binary = "/does/not/exist" }, "/does/not/exist"},
 		{"not Grype", func(c *etc.Config) { c.Grype.Binary = c.Grype.SyftBinary }, "asking Grype for its version"},
 		{"half of TLS", func(c *etc.Config) { c.API.TLSKey = "/tls.key" }, "SCANNER_API_SERVER_TLS_CERTIFICATE"},

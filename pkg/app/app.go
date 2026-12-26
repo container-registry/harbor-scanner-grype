@@ -92,7 +92,7 @@ func Run(ctx context.Context, config etc.Config, build etc.BuildInfo) error {
 func assemble(ctx context.Context, config etc.Config, build etc.BuildInfo, rdb *redis.Client, runner *grype.Runner) ([]*slot, *intake, *api.Server, error) {
 	startCtx, cancel := context.WithTimeout(ctx, startTimeout)
 	defer cancel()
-	if err := queue.CheckBackend(startCtx, rdb); err != nil {
+	if err := queue.CheckBackend(startCtx, config.JobQueue, rdb); err != nil {
 		return nil, nil, nil, err
 	}
 	scanner, err := runner.Scanner(startCtx)
