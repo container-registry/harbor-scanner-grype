@@ -35,12 +35,19 @@ type Config struct {
 
 // Grype configures how the adapter runs Grype.
 type Grype struct {
+	// Binary and SyftBinary are paths, or names to look up in PATH.
+	Binary     string        `env:"SCANNER_GRYPE_BINARY" envDefault:"grype"`
+	SyftBinary string        `env:"SCANNER_SYFT_BINARY" envDefault:"syft"`
 	Timeout    time.Duration `env:"SCANNER_GRYPE_TIMEOUT" envDefault:"5m"`
 	CacheDir   string        `env:"SCANNER_GRYPE_CACHE_DIR" envDefault:"/home/scanner/.cache/grype"`
 	ReportsDir string        `env:"SCANNER_GRYPE_REPORTS_DIR" envDefault:"/home/scanner/.cache/reports"`
 	Insecure   bool          `env:"SCANNER_GRYPE_INSECURE" envDefault:"false"`
 	// Offline stops the adapter from ever updating the vulnerability DB.
 	Offline bool `env:"SCANNER_GRYPE_OFFLINE" envDefault:"false"`
+	// DBMaxAge is the age of the vulnerability DB from which scans fail.
+	DBMaxAge time.Duration `env:"SCANNER_GRYPE_DB_MAX_AGE" envDefault:"120h"`
+	// DBUpdateInterval is the time between two checks for a newer DB.
+	DBUpdateInterval time.Duration `env:"SCANNER_GRYPE_DB_UPDATE_INTERVAL" envDefault:"2h"`
 	// DebugMode follows SCANNER_LOG_LEVEL when it is not set; see GetConfig.
 	DebugMode bool `env:"SCANNER_GRYPE_DEBUG_MODE" envDefault:"false"`
 }
@@ -116,6 +123,12 @@ func GetConfig() (Config, error) {
 
 	if cfg.Grype.Timeout <= 0 || cfg.Grype.Timeout > maxGrypeTimeout {
 		return cfg, fmt.Errorf("SCANNER_GRYPE_TIMEOUT must be in (0, %s], got %s", maxGrypeTimeout, cfg.Grype.Timeout)
+	}
+	if cfg.Grype.DBMaxAge <= 0 {
+		return cfg, fmt.Errorf("SCANNER_GRYPE_DB_MAX_AGE must be positive, got %s", cfg.Grype.DBMaxAge)
+	}
+	if cfg.Grype.DBUpdateInterval < time.Minute {
+		return cfg, fmt.Errorf("SCANNER_GRYPE_DB_UPDATE_INTERVAL must be at least 1m, got %s", cfg.Grype.DBUpdateInterval)
 	}
 	if cfg.JobQueue.WorkerConcurrency < 1 {
 		return cfg, fmt.Errorf("SCANNER_JOB_QUEUE_WORKER_CONCURRENCY must be at least 1, got %d", cfg.JobQueue.WorkerConcurrency)
