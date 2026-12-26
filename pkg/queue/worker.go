@@ -33,6 +33,8 @@ var cleanConsumersScript = redis.NewScript(`
 
 // Worker runs the queued scans.
 type Worker struct {
+	stream    string
+	rdb       *redis.Client
 	consumers []*consumer
 	cancel    context.CancelFunc
 	wg        sync.WaitGroup
@@ -43,10 +45,10 @@ type Worker struct {
 func NewWorker(config etc.JobQueue, registries etc.Registry, rdb *redis.Client, store persistence.Store,
 	scanner Scanner, encryptionKey [32]byte,
 ) *Worker {
-	w := &Worker{cancel: func() {}}
+	w := &Worker{stream: streamName(config.Namespace), rdb: rdb, cancel: func() {}}
 	for range config.WorkerConcurrency {
 		w.consumers = append(w.consumers, &consumer{
-			stream: streamName(config.Namespace), name: newID(), rdb: rdb, store: store, scanner: scanner,
+			stream: w.stream, name: newID(), rdb: rdb, store: store, scanner: scanner,
 			registries: registries, encryptionKey: encryptionKey, leaseDuration: time.Minute,
 		})
 	}
@@ -77,7 +79,7 @@ func (c *consumer) run(ctx context.Context) {
 	}()
 
 	for ctx.Err() == nil {
-		if err := c.ensureGroup(ctx); err == nil {
+		if _, err := c.ensureGroup(ctx); err == nil {
 			break
 		} else if ctx.Err() == nil {
 			slog.Error("Creating scan consumer group", slog.Any("error", err))
@@ -94,12 +96,13 @@ func (c *consumer) run(ctx context.Context) {
 		}
 		messages, err := c.next(ctx, &cursor)
 		if err != nil {
-			if ctx.Err() == nil {
+			if !c.recoverMissingGroup(ctx, err) && ctx.Err() == nil {
 				slog.Error("Reading scan delivery", slog.Any("error", err))
 			}
 			waitRetry(ctx)
 			continue
 		}
+		c.beat()
 		for _, msg := range messages {
 			if ctx.Err() != nil {
 				return
@@ -144,14 +147,37 @@ func (c *consumer) cleanConsumers(ctx context.Context, name string) {
 		(2 * c.leaseDuration).Milliseconds()).Err()
 }
 
-// ensureGroup creates the consumer group if it is missing. The group starts with
-// the first delivery in the stream.
-func (c *consumer) ensureGroup(ctx context.Context) error {
-	err := c.rdb.XGroupCreateMkStream(ctx, c.stream, workerGroup, "0").Err()
+// ensureGroup creates the consumer group if it is missing and reports whether
+// it did. The group starts with the first delivery in the stream.
+func (c *consumer) ensureGroup(ctx context.Context) (created bool, err error) {
+	err = c.rdb.XGroupCreateMkStream(ctx, c.stream, workerGroup, "0").Err()
 	if redis.HasErrorPrefix(err, "BUSYGROUP") {
-		return nil
+		return false, nil
 	}
-	return err
+	return err == nil, err
+}
+
+// recoverMissingGroup creates the consumer group again if cause says that the
+// server lost it, and reports whether that was the cause. A Redis server without
+// persistence loses the group in a restart.
+func (c *consumer) recoverMissingGroup(ctx context.Context, cause error) bool {
+	if !redis.HasErrorPrefix(cause, "NOGROUP") {
+		return false
+	}
+	created, err := c.ensureGroup(ctx)
+	if err != nil {
+		// The loop tries again every second, so log only a new error.
+		if ctx.Err() == nil && err.Error() != c.groupError {
+			c.groupError = err.Error()
+			slog.Error("Recreating scan consumer group", slog.Any("error", err))
+		}
+		return true
+	}
+	c.groupError = ""
+	if created { // Another consumer can be faster.
+		slog.Warn("Recreated scan consumer group that the Redis server lost", slog.String("stream", c.stream))
+	}
+	return true
 }
 
 // waitRetry waits a second, or until ctx is canceled.

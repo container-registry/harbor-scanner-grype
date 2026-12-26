@@ -80,5 +80,6 @@ func (c *consumer) renewLease(ctx context.Context, key, token, deliveryID string
 			}
 			return
 		}
+		c.beat()
 	}
 }

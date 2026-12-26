@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sync/atomic"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -49,6 +50,9 @@ type consumer struct {
 	registries    etc.Registry
 	encryptionKey [32]byte
 	leaseDuration time.Duration
+	// groupError is the last error of recoverMissingGroup.
+	groupError string
+	heartbeat  atomic.Pointer[time.Time]
 }
 
 // process handles one delivery under a lease. After an error the delivery stays

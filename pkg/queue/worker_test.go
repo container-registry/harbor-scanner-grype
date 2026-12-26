@@ -2,9 +2,12 @@ package queue
 
 import (
 	"context"
+	"errors"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -104,4 +107,44 @@ func TestWorker_StopLeavesTheScanForAnotherWorker(t *testing.T) {
 	consumers := q.rdb.XInfoConsumers(t.Context(), testStream, workerGroup).Val()
 	require.Len(t, consumers, 1)
 	assert.Equal(t, w.consumers[0].name, consumers[0].Name)
+}
+
+func TestWorker_RecoversALostConsumerGroup(t *testing.T) {
+	logs := captureLogs(t)
+	q := newTestQueue(t)
+	scan, started, release := q.blockingScan()
+	close(release)
+	w := q.start(t, 2, scan)
+	q.enqueue(t)
+	receiveKey(t, started)
+	q.requireDrained(t)
+
+	require.NoError(t, q.rdb.XGroupDestroy(t.Context(), testStream, workerGroup).Err())
+	q.enqueue(t)
+	receiveKey(t, started)
+	q.requireDrained(t)
+	w.Stop()
+	assert.Equal(t, 1, strings.Count(logs.String(), "Recreated scan consumer group"), logs)
+}
+
+func TestConsumer_LogsAFailedRecoveryOnce(t *testing.T) {
+	logs := captureLogs(t)
+	q := newTestQueue(t)
+	c := q.consumer()
+	require.False(t, c.recoverMissingGroup(t.Context(), errors.New("i/o timeout")))
+
+	require.NoError(t, q.rdb.XAdd(t.Context(), &redis.XAddArgs{Stream: testStream, Values: []string{"job", "fixture"}}).Err())
+	lost := q.rdb.XInfoConsumers(t.Context(), testStream, workerGroup).Err()
+	require.Error(t, lost)
+	for i, message := range []string{"MISCONF disk", "READONLY replica"} {
+		q.backend.SetError(message)
+		for range 3 {
+			require.True(t, c.recoverMissingGroup(t.Context(), lost))
+		}
+		assert.Equal(t, i+1, strings.Count(logs.String(), "Recreating scan consumer group"))
+	}
+	q.backend.SetError("")
+	require.True(t, c.recoverMissingGroup(t.Context(), lost))
+	require.True(t, c.recoverMissingGroup(t.Context(), lost))
+	assert.Equal(t, 1, strings.Count(logs.String(), "Recreated scan consumer group"))
 }
