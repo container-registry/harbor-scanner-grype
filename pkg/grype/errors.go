@@ -42,7 +42,12 @@ func (e *ScanError) Error() string { return e.Reason }
 
 // Retryable reports whether the same scan can succeed a moment later.
 func (e *ScanError) Retryable() bool {
-	return e.Kind == ErrorRegistryUnreachable || e.Kind == ErrorRateLimited
+	switch e.Kind {
+	case ErrorRegistryUnreachable, ErrorRateLimited, ErrorIncompleteReport:
+		return true
+	default:
+		return false
+	}
 }
 
 // maxDiagnostics bounds how much of the standard error output is looked at.
