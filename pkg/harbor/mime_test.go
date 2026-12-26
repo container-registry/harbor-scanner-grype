@@ -1,6 +1,7 @@
 package harbor
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -41,4 +42,20 @@ func TestMIMEType_Parse(t *testing.T) {
 		assert.ErrorContains(t, new(MIMEType).Parse(value), "unsupported mime type")
 	}
 	assert.False(t, MimeTypeSecurityVulnerabilityReport.Equal(MimeTypeSecuritySBOMReport))
+}
+
+func TestCapability_JSON(t *testing.T) {
+	const payload = `{
+		"type": "sbom",
+		"consumes_mime_types": ["application/vnd.oci.image.manifest.v1+json"],
+		"produces_mime_types": ["application/vnd.security.sbom.report+json; version=1.0"],
+		"parameters": {"sbom_media_types": ["application/spdx+json", "application/vnd.cyclonedx+json"]}
+	}`
+	var capability Capability
+	require.NoError(t, json.Unmarshal([]byte(payload), &capability))
+	assert.Equal(t, SupportedSBOMMediaTypes, capability.Parameters.SBOMMediaTypes)
+
+	b, err := json.Marshal(capability)
+	require.NoError(t, err)
+	assert.JSONEq(t, payload, string(b))
 }
