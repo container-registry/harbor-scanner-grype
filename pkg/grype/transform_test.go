@@ -51,6 +51,9 @@ func TestTransform_Debian(t *testing.T) {
 				Links:         []string{tracker + "CVE-2019-17543"},
 				PreferredCVSS: &harbor.CVSSDetails{ScoreV3: &score2, VectorV3: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H"},
 				CweIDs:        []string{"CWE-787"},
+				VendorAttributes: map[string]any{"CVSS": map[string]cvssAttribute{
+					"nvd": {V3Score: &score2, V3Vector: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H"},
+				}},
 			},
 			{
 				ID: "CVE-2023-45918", Pkg: "libncursesw6", Version: "6.1+20181013-2+deb10u5", Status: "wont-fix", Severity: harbor.SevUnknown,
@@ -62,7 +65,7 @@ func TestTransform_Debian(t *testing.T) {
 }
 
 func TestTransform_LanguagePackage(t *testing.T) {
-	report := transform(t, `{"vulnerability": {"id": "GHSA-5j98-mcp5-4vw2", "severity": "High",
+	report := transform(t, `{"vulnerability": {"id": "GHSA-5j98-mcp5-4vw2", "severity": "High", "namespace": "github:language:javascript",
 		"dataSource": "https://github.com/advisories/GHSA-5j98-mcp5-4vw2",
 		"urls": ["https://example.com/1", "https://github.com/advisories/GHSA-5j98-mcp5-4vw2", ""],
 		"cvss": [{"type": "Secondary", "version": "4.0", "vector": "v4", "metrics": {"baseScore": 9}},
@@ -76,10 +79,13 @@ func TestTransform_LanguagePackage(t *testing.T) {
 	assert.Equal(t, []harbor.VulnerabilityItem{{
 		ID: "CVE-2025-64756", Pkg: "glob", Version: "10.4.2", Status: "fixed", FixVersion: "10.5.0, 11.1.0",
 		Severity: harbor.SevHigh, Description: "from the NVD",
-		Links:            []string{"https://github.com/advisories/GHSA-5j98-mcp5-4vw2", "https://example.com/1"},
-		PreferredCVSS:    &harbor.CVSSDetails{ScoreV3: &score, VectorV3: "first"},
-		CweIDs:           []string{"CWE-78", "CWE-79"},
-		VendorAttributes: map[string]any{"advisory_id": "GHSA-5j98-mcp5-4vw2"},
+		Links:         []string{"https://github.com/advisories/GHSA-5j98-mcp5-4vw2", "https://example.com/1"},
+		PreferredCVSS: &harbor.CVSSDetails{ScoreV3: &score, VectorV3: "first"},
+		CweIDs:        []string{"CWE-78", "CWE-79"},
+		VendorAttributes: map[string]any{
+			"advisory_id": "GHSA-5j98-mcp5-4vw2",
+			"CVSS":        map[string]cvssAttribute{"github": {V3Score: &score, V3Vector: "first"}},
+		},
 	}}, report.Vulnerabilities)
 	assert.Equal(t, harbor.SevHigh, report.Severity)
 }
@@ -109,9 +115,42 @@ func TestTransform_AdvisoryWithSeveralCVEs(t *testing.T) {
 	assert.Equal(t, []harbor.VulnerabilityItem{item, second}, report.Vulnerabilities)
 }
 
+// The portal of Harbor shows V3Score of each source in its CVSS3 column.
+func TestTransform_CVSSAttribute(t *testing.T) {
+	const score = `"cvss": [{"version": "3.1", "vector": "v3", "metrics": {"baseScore": 8.1}}, {"version": "2.0", "vector": "v2", "metrics": {"baseScore": 6.8}}]`
+	testCases := []struct{ name, match, expected string }{
+		{
+			"advisory without a score",
+			`{"vulnerability": {"id": "GHSA-1", "namespace": "github:language:go"}, "relatedVulnerabilities": [{"id": "CVE-1", "namespace": "nvd:cpe", ` + score + `}]}`,
+			`{"advisory_id": "GHSA-1", "CVSS": {"nvd": {"V3Score": 8.1, "V3Vector": "v3"}}}`,
+		},
+		{
+			"score of zero",
+			`{"vulnerability": {"id": "CVE-1", "namespace": "nvd:cpe", "cvss": [{"version": "3.0", "vector": "v3"}]}}`,
+			`{"CVSS": {"nvd": {"V3Score": 0, "V3Vector": "v3"}}}`,
+		},
+		{
+			"only version 2",
+			`{"vulnerability": {"id": "GHSA-1"}, "relatedVulnerabilities": [{"id": "CVE-1", "namespace": "nvd:cpe", "cvss": [{"version": "2.0", "vector": "v2", "metrics": {"baseScore": 6.8}}]}]}`,
+			`{"advisory_id": "GHSA-1"}`,
+		},
+		{"no namespace", `{"vulnerability": {"id": "CVE-1", ` + score + `}}`, `null`},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			item := transform(t, tc.match).Vulnerabilities[0]
+			require.NotNil(t, item.PreferredCVSS)
+			attributes, err := json.Marshal(item.VendorAttributes)
+			require.NoError(t, err)
+			assert.JSONEq(t, tc.expected, string(attributes))
+		})
+	}
+}
+
 func TestTransform_OnlyCVSS4(t *testing.T) {
 	report := transform(t, `{"vulnerability": {"id": "CVE-1", "cvss": [{"version": "4.0", "vector": "v4", "metrics": {"baseScore": 9}}]}}`)
 	assert.Nil(t, report.Vulnerabilities[0].PreferredCVSS)
+	assert.Nil(t, report.Vulnerabilities[0].VendorAttributes)
 	// Harbor expects a list.
 	assert.Equal(t, []string{}, report.Vulnerabilities[0].Links)
 }

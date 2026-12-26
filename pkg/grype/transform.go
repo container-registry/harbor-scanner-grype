@@ -27,9 +27,21 @@ type vulnerabilityList struct {
 	index map[itemKey]int
 }
 
-// attributeAdvisory names the vendor attribute with the original id of a finding
-// that is reported under its CVE id.
-const attributeAdvisory = "advisory_id"
+const (
+	// attributeAdvisory names the vendor attribute with the original id of a
+	// finding that is reported under its CVE id.
+	attributeAdvisory = "advisory_id"
+	// attributeCVSS names the vendor attribute that the portal of Harbor shows
+	// in its CVSS3 column. It maps the source of a score to a cvssAttribute. An
+	// item without a score of version 3 does not have it.
+	attributeCVSS = "CVSS"
+)
+
+// cvssAttribute has the names that Harbor reads.
+type cvssAttribute struct {
+	V3Vector string   `json:"V3Vector,omitempty"`
+	V3Score  *float32 `json:"V3Score,omitempty"`
+}
 
 // add adds the items of a match. Harbor allowlists work on CVE ids, so an
 // advisory such as a GHSA or an ELSA is reported as the CVEs that it covers. The
@@ -56,9 +68,7 @@ func (l *vulnerabilityList) add(m match) {
 			// The text and the score of the advisory are not about one CVE.
 			entries = []vulnerability{cve, advisory}
 		}
-		item := newItem(m, cve.ID, entries)
-		item.VendorAttributes = map[string]any{attributeAdvisory: advisory.ID}
-		l.addItem(item)
+		l.addItem(newItem(m, cve.ID, entries))
 	}
 }
 
@@ -104,15 +114,17 @@ func (l *vulnerabilityList) report(artifact harbor.Artifact, scanner harbor.Scan
 // entries that has them. The data of a distribution often lacks what the related
 // entry of the NVD has.
 func newItem(m match, id string, entries []vulnerability) harbor.VulnerabilityItem {
+	score, source := preferredCVSS(entries)
 	item := harbor.VulnerabilityItem{
-		ID:            id,
-		Pkg:           m.Artifact.Name,
-		Version:       m.Artifact.Version,
-		Status:        m.Vulnerability.Fix.State,
-		FixVersion:    strings.Join(m.Vulnerability.Fix.Versions, ", "),
-		Severity:      harbor.SevUnknown,
-		Links:         []string{},
-		PreferredCVSS: preferredCVSS(entries),
+		ID:               id,
+		Pkg:              m.Artifact.Name,
+		Version:          m.Artifact.Version,
+		Status:           m.Vulnerability.Fix.State,
+		FixVersion:       strings.Join(m.Vulnerability.Fix.Versions, ", "),
+		Severity:         harbor.SevUnknown,
+		Links:            []string{},
+		PreferredCVSS:    score,
+		VendorAttributes: vendorAttributes(m.Vulnerability.ID, id, score, source),
 	}
 	// The severity of the distribution counts, also if the NVD has a higher one.
 	if severity, ok := severities[m.Vulnerability.Severity]; ok {
@@ -144,20 +156,36 @@ func cweIDs(entry vulnerability) []string {
 	return ids
 }
 
-// preferredCVSS returns the first score of version 3, or else of version 2.
-// Harbor has no field for version 4.
-func preferredCVSS(entries []vulnerability) *harbor.CVSSDetails {
-	if score := findCVSS(entries, "3."); score != nil {
-		return &harbor.CVSSDetails{ScoreV3: &score.Metrics.BaseScore, VectorV3: score.Vector}
+// vendorAttributes returns nil if there is nothing to add to the item.
+func vendorAttributes(advisoryID, id string, score *harbor.CVSSDetails, source string) map[string]any {
+	attributes := map[string]any{}
+	if advisoryID != id {
+		attributes[attributeAdvisory] = advisoryID
 	}
-	if score := findCVSS(entries, "2."); score != nil {
-		return &harbor.CVSSDetails{ScoreV2: &score.Metrics.BaseScore, VectorV2: score.Vector}
+	if score != nil && score.ScoreV3 != nil && source != "" {
+		attributes[attributeCVSS] = map[string]cvssAttribute{source: {V3Vector: score.VectorV3, V3Score: score.ScoreV3}}
 	}
-	return nil
+	if len(attributes) == 0 {
+		return nil
+	}
+	return attributes
 }
 
-// findCVSS prefers the primary source within an entry.
-func findCVSS(entries []vulnerability, version string) *cvss {
+// preferredCVSS returns the first score of version 3, or else of version 2, and
+// its source. Harbor has no field for version 4.
+func preferredCVSS(entries []vulnerability) (details *harbor.CVSSDetails, source string) {
+	if score, source := findCVSS(entries, "3."); score != nil {
+		return &harbor.CVSSDetails{ScoreV3: &score.Metrics.BaseScore, VectorV3: score.Vector}, source
+	}
+	if score, source := findCVSS(entries, "2."); score != nil {
+		return &harbor.CVSSDetails{ScoreV2: &score.Metrics.BaseScore, VectorV2: score.Vector}, source
+	}
+	return nil, ""
+}
+
+// findCVSS prefers the primary source within an entry. The returned source is
+// the database of the entry, such as nvd or github.
+func findCVSS(entries []vulnerability, version string) (score *cvss, source string) {
 	for _, entry := range entries {
 		var found *cvss
 		for i, score := range entry.CVSS {
@@ -166,8 +194,10 @@ func findCVSS(entries []vulnerability, version string) *cvss {
 			}
 		}
 		if found != nil {
-			return found
+			// A namespace is for example nvd:cpe or github:language:go.
+			source, _, _ := strings.Cut(entry.Namespace, ":")
+			return found, source
 		}
 	}
-	return nil
+	return nil, ""
 }
