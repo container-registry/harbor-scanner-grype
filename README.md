@@ -32,8 +32,8 @@ uses the database that is already there while it looks for a newer one.
 
 ### Without a usable database
 
-The adapter is not ready while the vulnerability database is missing or older than `SCANNER_GRYPE_DB_MAX_AGE`. What
-Harbor users notice depends on what the platform does with an adapter that is not ready:
+The adapter is not ready while the vulnerability database is missing, damaged or older than `SCANNER_GRYPE_DB_MAX_AGE`.
+What Harbor users notice depends on what the platform does with an adapter that is not ready:
 
 - Kubernetes sends no requests to a pod whose readiness probe fails. If no other replica is ready, Harbor cannot reach
   the adapter. Harbor should then show the scanner as unhealthy, and scans cannot start. This includes SBOM scans,
@@ -49,16 +49,22 @@ tried yet, so the first case describes the program only.
 From SIGTERM or SIGINT on, the adapter refuses new scans with status 503. Running scans get up to 20 seconds to end.
 Reports, metadata and the probes stay available during that time and for 6 seconds after the end of the last scan.
 Harbor asks for a report every 5 seconds, so its next request still gets the result. Then the API closes, and open
-requests get up to 3 seconds. If no scan is running and none has just ended, the adapter stops at once.
+requests get up to 3 seconds. A scan that is canceled after the 20 seconds has no report, so the API does not stay open
+for it. If no scan is running and none has just ended, the adapter stops at once.
 
 The longest stop takes 29 seconds. Give the container at least 40 seconds before it is killed, because the default of
 Docker and Podman is only 10. In a Compose file this is `stop_grace_period: 40s`. A restart from the command line does
 not read the Compose file, so give it the time there: `podman restart -t 40`. The Helm chart sets 40 seconds.
 
-A scan that needs more than the 20 seconds is canceled, and the adapter runs it again after its start. Harbor asks for
-the report every 5 seconds. If the adapter is back before Harbor finds it away, Harbor gets the result of the second
-run. If Harbor cannot reach the adapter while it waits, it fails the scan and deletes the robot account of that scan.
-The second run then cannot pull the image, so start the scan again in Harbor.
+A scan that needs more than the 20 seconds is canceled and stays in the queue. Its next run begins about a minute after
+the cancellation, not right after the start of the adapter. If the adapter starts later than that, the run begins after
+the start. The canceled run counts as one of the three attempts that a scan gets. A scan that was still waiting in the
+queue usually begins right after the start.
+
+Harbor asks for the report every 5 seconds until the scan ends. If the adapter is back before Harbor finds it away,
+Harbor gets the result of the second run, after that minute and the full time of the scan. If Harbor cannot reach the
+adapter while it waits, it fails the scan and deletes the robot account of that scan. The second run then cannot pull
+the image, so start the scan again in Harbor.
 
 A second signal ends the program at once.
 
@@ -73,8 +79,8 @@ The files of the database fill the file cache, so a graph of the container memor
 limit. The numbers above leave that cache out.
 
 If Syft or Grype is killed, the scan fails with a reason that names memory. If the whole adapter is killed during a
-scan, it tries the scan again after the restart. A scan that still fails has a reason that says how often the adapter
-stopped, and that it was restarted or ran out of memory.
+scan, it tries the scan again about a minute later, up to three attempts in all. A scan that still fails has a reason
+that says how often the adapter stopped, and that it was restarted or ran out of memory.
 
 ## Configuration
 
