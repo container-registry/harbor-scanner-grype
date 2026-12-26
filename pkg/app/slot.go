@@ -1,4 +1,3 @@
-// Package app assembles the parts of the adapter and runs them.
 package app
 
 import (
