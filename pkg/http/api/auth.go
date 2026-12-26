@@ -56,6 +56,9 @@ func WarnInsecureSettings(ctx context.Context, config etc.Config) {
 	if config.API.Auth.InsecureDisabled {
 		warnings = append(warnings, "API authentication is disabled by SCANNER_API_AUTH_INSECURE_DISABLED: anyone who can reach this port can start scans and read reports")
 	}
+	if config.Registry.InsecureAllowAny {
+		warnings = append(warnings, "Any registry is allowed by SCANNER_REGISTRY_INSECURE_ALLOW_ANY: a scan request can make the adapter connect to any host")
+	}
 	if len(warnings) == 0 {
 		return
 	}

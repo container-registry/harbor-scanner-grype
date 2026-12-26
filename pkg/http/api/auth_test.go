@@ -124,12 +124,17 @@ func TestWarnInsecureSettings(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		stopped := false
 		go func() {
-			WarnInsecureSettings(ctx, etc.Config{API: etc.API{Auth: etc.APIAuth{InsecureDisabled: true}}})
+			WarnInsecureSettings(ctx, etc.Config{
+				API:      etc.API{Auth: etc.APIAuth{InsecureDisabled: true}},
+				Registry: etc.Registry{InsecureAllowAny: true},
+			})
 			stopped = true
 		}()
 		warnings := func() int {
 			synctest.Wait()
-			return strings.Count(logs.String(), "level=WARN msg=\"API authentication is disabled")
+			count := strings.Count(logs.String(), "level=WARN msg=\"API authentication is disabled")
+			assert.Equal(t, count, strings.Count(logs.String(), "level=WARN msg=\"Any registry is allowed"))
+			return count
 		}
 
 		assert.Equal(t, 1, warnings())
