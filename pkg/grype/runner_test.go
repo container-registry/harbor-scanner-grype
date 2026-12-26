@@ -30,8 +30,9 @@ func TestNewRunner(t *testing.T) {
 func TestNewRunner_Errors(t *testing.T) {
 	_, err := NewRunner(etc.Grype{Binary: "sh", SyftBinary: "does-not-exist"})
 	require.ErrorIs(t, err, exec.ErrNotFound)
+	require.ErrorContains(t, err, "SCANNER_SYFT_BINARY: ")
 
 	file := writeFile(t, "")
 	_, err = NewRunner(etc.Grype{Binary: "sh", SyftBinary: "sh", CacheDir: t.TempDir(), ReportsDir: file})
-	require.ErrorContains(t, err, "creating a directory of the scanner")
+	require.ErrorContains(t, err, "SCANNER_GRYPE_REPORTS_DIR: ")
 }

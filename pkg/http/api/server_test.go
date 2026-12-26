@@ -87,7 +87,8 @@ func TestNewServer_RejectsConfig(t *testing.T) {
 		{"certificate without key", "must be set together", etc.API{TLSCertificate: cert}},
 		{"key without certificate", "must be set together", etc.API{TLSKey: key}},
 		{"client CAs without TLS", "SCANNER_API_SERVER_CLIENT_CAS requires", etc.API{ClientCAs: []string{cert}}},
-		{"missing client CA file", "reading client CA", etc.API{TLSCertificate: cert, TLSKey: key, ClientCAs: []string{cert + ".missing"}}},
+		{"missing key file", "SCANNER_API_SERVER_TLS_KEY: open ", etc.API{TLSCertificate: cert, TLSKey: key + ".missing"}},
+		{"missing client CA file", "SCANNER_API_SERVER_CLIENT_CAS: open ", etc.API{TLSCertificate: cert, TLSKey: key, ClientCAs: []string{cert + ".missing"}}},
 		{"client CA file without certificate", "contains no valid certificate", etc.API{TLSCertificate: cert, TLSKey: key, ClientCAs: []string{key}}},
 	}
 	for _, tc := range testCases {

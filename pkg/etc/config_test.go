@@ -212,13 +212,13 @@ func TestGetConfig_Errors(t *testing.T) {
 		{"zero timeout", "SCANNER_GRYPE_TIMEOUT", "0", "SCANNER_GRYPE_TIMEOUT must be in (0, 24h0m0s], got 0s"},
 		{"negative timeout", "SCANNER_GRYPE_TIMEOUT", "-2s", "SCANNER_GRYPE_TIMEOUT must be in (0, 24h0m0s], got -2s"},
 		{"timeout over the limit", "SCANNER_GRYPE_TIMEOUT", "25h", "SCANNER_GRYPE_TIMEOUT must be in (0, 24h0m0s], got 25h0m0s"},
-		{"timeout without unit", "SCANNER_GRYPE_TIMEOUT", "300", "Timeout"},
+		{"timeout without unit", "SCANNER_GRYPE_TIMEOUT", "300", `SCANNER_GRYPE_TIMEOUT: unable to parse duration: time: missing unit in duration "300"`},
 		{"zero DB age", "SCANNER_GRYPE_DB_MAX_AGE", "0", "SCANNER_GRYPE_DB_MAX_AGE must be positive, got 0s"},
 		{"short DB update interval", "SCANNER_GRYPE_DB_UPDATE_INTERVAL", "59s", "SCANNER_GRYPE_DB_UPDATE_INTERVAL must be at least 1m, got 59s"},
 		{"zero concurrency", "SCANNER_JOB_QUEUE_WORKER_CONCURRENCY", "0", "SCANNER_JOB_QUEUE_WORKER_CONCURRENCY must be at least 1, got 0"},
 		{"negative concurrency", "SCANNER_JOB_QUEUE_WORKER_CONCURRENCY", "-1", "SCANNER_JOB_QUEUE_WORKER_CONCURRENCY must be at least 1, got -1"},
-		{"concurrency is not a number", "SCANNER_JOB_QUEUE_WORKER_CONCURRENCY", "many", "WorkerConcurrency"},
-		{"offline is not a boolean", "SCANNER_GRYPE_OFFLINE", "maybe", "Offline"},
+		{"concurrency is not a number", "SCANNER_JOB_QUEUE_WORKER_CONCURRENCY", "many", "SCANNER_JOB_QUEUE_WORKER_CONCURRENCY: "},
+		{"offline is not a boolean", "SCANNER_GRYPE_OFFLINE", "maybe", "SCANNER_GRYPE_OFFLINE: "},
 	}
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -228,4 +228,12 @@ func TestGetConfig_Errors(t *testing.T) {
 			require.ErrorContains(t, err, tc.expected)
 		})
 	}
+}
+
+func TestGetConfig_NamesEveryUnreadableVariable(t *testing.T) {
+	setRequired(t)
+	setEnvs(t, envs{"SCANNER_REDIS_POOL_IDLE_TIMEOUT": "5", "SCANNER_API_SERVER_IDLE_TIMEOUT": "soon"})
+	_, err := GetConfig()
+	require.EqualError(t, err, `SCANNER_API_SERVER_IDLE_TIMEOUT: unable to parse duration: time: invalid duration "soon"
+SCANNER_REDIS_POOL_IDLE_TIMEOUT: unable to parse duration: time: missing unit in duration "5"`)
 }

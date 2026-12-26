@@ -39,6 +39,10 @@ func NewServer(config etc.API, handler http.Handler) (*Server, error) {
 		IdleTimeout:  config.IdleTimeout,
 	}
 	if config.IsTLSEnabled() {
+		// The server reads the files again when it starts to serve.
+		if _, err := tls.LoadX509KeyPair(config.TLSCertificate, config.TLSKey); err != nil {
+			return nil, fmt.Errorf("SCANNER_API_SERVER_TLS_CERTIFICATE and SCANNER_API_SERVER_TLS_KEY: %w", err)
+		}
 		tlsConfig, err := newTLSConfig(config.ClientCAs)
 		if err != nil {
 			return nil, err
@@ -70,10 +74,10 @@ func newTLSConfig(clientCAs []string) (*tls.Config, error) {
 	for _, path := range clientCAs {
 		pem, err := os.ReadFile(path)
 		if err != nil {
-			return nil, fmt.Errorf("reading client CA: %w", err)
+			return nil, fmt.Errorf("SCANNER_API_SERVER_CLIENT_CAS: %w", err)
 		}
 		if !config.ClientCAs.AppendCertsFromPEM(pem) {
-			return nil, fmt.Errorf("client CA file %s contains no valid certificate", path)
+			return nil, fmt.Errorf("SCANNER_API_SERVER_CLIENT_CAS: %s contains no valid certificate", path)
 		}
 	}
 	return config, nil

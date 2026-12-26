@@ -58,7 +58,7 @@ func TestGetConfig_SecurityErrors(t *testing.T) {
 		{"API key and file", envs{apiKey: testAPIKey}, "set only one of SCANNER_API_AUTH_API_KEY and SCANNER_API_AUTH_API_KEY_FILE"},
 		{"disabled with file", envs{authDisabled: "true"}, "SCANNER_API_AUTH_INSECURE_DISABLED cannot be combined with"},
 		{"disabled with API key", envs{authDisabled: "true", apiKeyFile: "", apiKey: testAPIKey}, "SCANNER_API_AUTH_INSECURE_DISABLED cannot be combined with"},
-		{"disabled is not a boolean", envs{authDisabled: "maybe"}, "InsecureDisabled"},
+		{"disabled is not a boolean", envs{authDisabled: "maybe"}, "SCANNER_API_AUTH_INSECURE_DISABLED: "},
 		{"short API key", envs{apiKeyFile: "", apiKey: testAPIKey[1:]}, "SCANNER_API_AUTH_API_KEY must hold at least 32 characters, got 31"},
 		{"short API key in file", envs{apiKeyFile: file(testAPIKey[1:] + "\n")}, "SCANNER_API_AUTH_API_KEY_FILE must hold at least 32 characters, got 31"},
 		{"empty API key file", envs{apiKeyFile: file("")}, "SCANNER_API_AUTH_API_KEY_FILE must hold at least 32 characters, got 0"},

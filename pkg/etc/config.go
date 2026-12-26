@@ -2,6 +2,7 @@
 package etc
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -113,7 +114,7 @@ func LogLevel() slog.Level {
 func GetConfig() (Config, error) {
 	var cfg Config
 	if err := env.Parse(&cfg); err != nil {
-		return cfg, err
+		return cfg, nameVariables(err)
 	}
 
 	// Like the env package, treat an empty value as not set.
@@ -152,6 +153,27 @@ func GetConfig() (Config, error) {
 		return cfg, err
 	}
 	return cfg, nil
+}
+
+// nameVariables returns an error with the name of each variable that env.Parse
+// could not read. The error of env.Parse, the cause, only names struct fields.
+func nameVariables(cause error) error {
+	params, err := env.GetFieldParams(&Config{})
+	if err != nil {
+		return cause
+	}
+	var errs []error
+	for _, param := range params {
+		only := map[string]string{param.Key: os.Getenv(param.Key)}
+		err := env.ParseWithOptions(&Config{}, env.Options{Environment: only})
+		if parseErr, ok := errors.AsType[env.ParseError](err); ok {
+			errs = append(errs, fmt.Errorf("%s: %w", param.Key, parseErr.Err))
+		}
+	}
+	if len(errs) == 0 {
+		return cause
+	}
+	return errors.Join(errs...)
 }
 
 // deriveScanJobTTL keeps a job long enough for Harbor to poll its report.
