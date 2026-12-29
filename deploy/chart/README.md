@@ -41,7 +41,8 @@ The render fails, with a message that names the value, unless these are set:
 
 - `registry.allowedURLs`: the registries that a scan may contact. Harbor sends
   its internal address if the scanner is registered with "Use internal registry
-  address", and its external URL otherwise.
+  address", and its external URL otherwise. For a test, `registry.insecureAllowAny: true`
+  allows any registry instead, and then `allowedURLs` must stay empty.
 - `redis.existingSecret`: a Secret with the URL of a Redis server, which the
   chart does not install. `redis.url` takes a URL without credentials instead.
 
@@ -118,7 +119,10 @@ Interrogation Services, Scanners, and add a scanner:
 
 - Endpoint: `http://RELEASE-harbor-scanner-grype.NAMESPACE.svc:8080`, or `https` with
   `tls.existingSecret`. The notes that `helm install` prints have the exact URL.
-- Authorization: `APIKey`, with the key from the Secret:
+- Authorization: `APIKey`, with the key from the Secret. With
+  `apiAuth.existingSecret`, use the command that `helm install` prints in its
+  notes, because it reads the Secret and the key that you configured. For the
+  Secret of the chart:
 
 ```sh
 kubectl -n NAMESPACE get secret RELEASE-harbor-scanner-grype-api-key \
@@ -266,4 +270,4 @@ Kubernetes: `>=1.28.0-0`
 | terminationGracePeriodSeconds | int | `40` | Seconds between the stop signal and the kill. The adapter needs up to 29 to finish running scans and to hand out their reports. |
 | tls.existingSecret | string | `""` | Name of a Secret of type `kubernetes.io/tls` with the certificate of the API. If empty, the API uses plain HTTP. |
 | tolerations | list | `[]` | Tolerations for pod placement. |
-| workerConcurrency | int | `1` | Scans that one replica runs at the same time. From 5 on, also raise `SCANNER_REDIS_POOL_MAX_ACTIVE` through `extraEnv`. |
+| workerConcurrency | int | `1` | Scans that one replica runs at the same time. |

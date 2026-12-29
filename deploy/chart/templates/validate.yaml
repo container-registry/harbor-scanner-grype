@@ -26,7 +26,8 @@ renders nothing. A message never repeats a value that can hold a credential.
 {{- fail "persistence.existingClaim is one volume for one replica: set replicaCount to 1, or leave it empty so that each replica gets a claim" }}
 {{- end }}
 
-{{- $own := list "SCANNER_API_AUTH_API_KEY" }}
+{{- /* The variables of both modes: a second one makes the adapter refuse to start. */}}
+{{- $own := list "SCANNER_API_AUTH_API_KEY" "SCANNER_API_AUTH_INSECURE_DISABLED" "SCANNER_API_AUTH_API_KEY_FILE" "SCANNER_REGISTRY_ALLOWED_URLS" "SCANNER_REGISTRY_INSECURE_ALLOW_ANY" }}
 {{- range include "harbor-scanner-grype.env" . | fromYamlArray }}
 {{- $own = append $own .name }}
 {{- end }}

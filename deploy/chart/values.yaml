@@ -71,7 +71,7 @@ reports:
 # -- Log level: `error`, `warn`, `info` or `debug`.
 logLevel: info
 
-# -- Scans that one replica runs at the same time. From 5 on, also raise `SCANNER_REDIS_POOL_MAX_ACTIVE` through `extraEnv`.
+# -- Scans that one replica runs at the same time.
 workerConcurrency: 1
 
 # -- Names of image pull Secrets in the release namespace.

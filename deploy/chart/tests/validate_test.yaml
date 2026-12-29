@@ -27,6 +27,15 @@ tests:
       - failedTemplate:
           errorPattern: extraEnv must not set SCANNER_API_AUTH_API_KEY
 
+  - it: refuses the variable of the other mode
+    set:
+      extraEnv:
+        - {name: SCANNER_API_AUTH_INSECURE_DISABLED, value: "true"}
+        - {name: SCANNER_REGISTRY_INSECURE_ALLOW_ANY, value: "true"}
+    asserts:
+      - failedTemplate:
+          errorPattern: extraEnv must not set SCANNER_API_AUTH_INSECURE_DISABLED
+
   - it: needs an allowed registry
     set:
       registry.allowedURLs: []

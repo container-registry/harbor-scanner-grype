@@ -57,6 +57,10 @@ spec:
               {{- end }}
             initialDelaySeconds: {{ .initialDelaySeconds }}
             periodSeconds: {{ .periodSeconds }}
+            {{- if eq $name "readinessProbe" }}
+            {{- /* The adapter waits up to 2 s for Redis before it answers. */}}
+            timeoutSeconds: 3
+            {{- end }}
             failureThreshold: {{ .failureThreshold }}
           {{- end }}
           {{- end }}
