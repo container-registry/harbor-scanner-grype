@@ -1,0 +1,36 @@
+---
+suite: tls
+release:
+  name: t
+templates:
+  - statefulset.yaml
+values:
+  - ../ci/default-values.yaml
+set:
+  tls.existingSecret: grype-tls
+tests:
+  - it: serves and probes over TLS
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes[1].projected.sources
+          content:
+            secret:
+              name: grype-tls
+              items:
+                - {key: tls.crt, path: tls.crt}
+                - {key: tls.key, path: tls.key}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SCANNER_API_SERVER_TLS_CERTIFICATE, value: /etc/harbor-scanner-grype/tls.crt}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SCANNER_API_SERVER_TLS_KEY, value: /etc/harbor-scanner-grype/tls.key}
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.httpGet.scheme
+          value: HTTPS
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet.scheme
+          value: HTTPS
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet.scheme
+          value: HTTPS

@@ -7,9 +7,20 @@ image:
   tag: v1.2.3
 podAnnotations:
   example.com/owner: platform
+apiAuth:
+  existingSecret: grype-keys
+storeEncryption:
+  existingSecret: grype-keys
+registry:
+  allowedURLs:
+    - http://harbor-core:80
+    - https://harbor.example.com
+  caConfigMap: harbor-ca
+redis:
+  url: redis://redis:6379/5
 extraEnv:
-  - name: LOG_LEVEL
-    value: info
+  - name: HTTPS_PROXY
+    value: http://proxy.example.com:3128
 affinity:
   podAntiAffinity:
     preferredDuringSchedulingIgnoredDuringExecution:

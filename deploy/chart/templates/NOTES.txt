@@ -1,9 +1,38 @@
 {{ .Chart.Name }} {{ .Chart.AppVersion }} is installed as release {{ .Release.Name }}.
+{{- if not .Values.grype.offline }}
 
-In-cluster endpoint:
+The first start downloads the vulnerability database, about 250 MB. The pod is
+not ready until that is done, which can take some minutes:
 
-  http://{{ include "app.fullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.service.port }}
+  kubectl -n {{ .Release.Namespace }} rollout status statefulset/{{ include "harbor-scanner-grype.fullname" . }}
+{{- end }}
 
-Forward it to your machine:
+Then add the scanner in Harbor, under Administration, Interrogation Services,
+Scanners, New Scanner:
 
-  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "app.fullname" . }} {{ .Values.service.port }}:{{ .Values.service.port }}
+  Endpoint:       {{ ternary "https" "http" (ne .Values.tls.existingSecret "") }}://{{ include "harbor-scanner-grype.fullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.service.port }}
+{{- if .Values.apiAuth.insecureDisabled }}
+  Authorization:  None
+{{- else }}
+  Authorization:  APIKey, with the key that this command prints:
+
+  kubectl -n {{ .Release.Namespace }} get secret {{ include "harbor-scanner-grype.apiKeySecretName" . }} -o jsonpath='{.data.{{ include "harbor-scanner-grype.apiKeySecretKey" . | replace "." "\\." }}}' | base64 -d
+{{- end }}
+{{- if not .Values.registry.insecureAllowAny }}
+
+"Use internal registry address" decides which URL Harbor sends to the scanner.
+Scans work only if that URL is in registry.allowedURLs, which is now:
+{{ range .Values.registry.allowedURLs }}
+  {{ . }}
+{{- end }}
+{{- end }}
+{{- if .Values.apiAuth.insecureDisabled }}
+
+WARNING: apiAuth.insecureDisabled is set. Anyone who can reach the port can
+start scans and read reports.
+{{- end }}
+{{- if .Values.registry.insecureAllowAny }}
+
+WARNING: registry.insecureAllowAny is set. A scan request can make the adapter
+connect to any host that the pod can reach.
+{{- end }}

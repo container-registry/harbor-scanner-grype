@@ -1,3 +1,12 @@
 ---
-# Default install: no overrides. chart-testing renders every ci/*-values.yaml.
-{}
+# The smallest set of values that renders without a cluster. chart-testing renders every
+# ci/*-values.yaml.
+apiAuth:
+  existingSecret: grype-keys
+storeEncryption:
+  existingSecret: grype-keys
+registry:
+  allowedURLs:
+    - https://harbor.example.com
+redis:
+  existingSecret: grype-redis

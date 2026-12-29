@@ -1,0 +1,78 @@
+---
+suite: adapter settings
+release:
+  name: t
+templates:
+  - statefulset.yaml
+values:
+  - ../ci/default-values.yaml
+tests:
+  - it: sets the environment from the default values
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env
+          value:
+            - name: SCANNER_LOG_LEVEL
+              value: info
+            - name: SCANNER_API_SERVER_ADDR
+              value: ":8080"
+            - name: SCANNER_API_AUTH_API_KEY_FILE
+              value: /etc/harbor-scanner-grype/api-key
+            - name: SCANNER_STORE_ENCRYPTION_KEY_FILE
+              value: /etc/harbor-scanner-grype/store-key
+            - name: SCANNER_REGISTRY_ALLOWED_URLS
+              value: https://harbor.example.com
+            - name: SCANNER_REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: grype-redis
+                  key: url
+            - name: SCANNER_JOB_QUEUE_WORKER_CONCURRENCY
+              value: "1"
+            - name: SCANNER_GRYPE_TIMEOUT
+              value: 5m
+            - name: SCANNER_GRYPE_OFFLINE
+              value: "false"
+            - name: SCANNER_GRYPE_DB_MAX_AGE
+              value: 120h
+            - name: SCANNER_GRYPE_DB_UPDATE_INTERVAL
+              value: 2h
+
+  - it: follows the values
+    set:
+      logLevel: debug
+      service.targetPort: 9090
+      registry.allowedURLs: ["http://core:8080", "https://harbor.example.com"]
+      redis: {existingSecret: "", url: "rediss://redis:6379/5"}
+      workerConcurrency: 2
+      grype: {timeout: 10m, offline: true, dbMaxAge: 48h, dbUpdateInterval: 1h30m}
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].ports[0].containerPort
+          value: 9090
+      - equal:
+          path: spec.template.spec.containers[0].env
+          value:
+            - {name: SCANNER_LOG_LEVEL, value: debug}
+            - {name: SCANNER_API_SERVER_ADDR, value: ":9090"}
+            - {name: SCANNER_API_AUTH_API_KEY_FILE, value: /etc/harbor-scanner-grype/api-key}
+            - {name: SCANNER_STORE_ENCRYPTION_KEY_FILE, value: /etc/harbor-scanner-grype/store-key}
+            - {name: SCANNER_REGISTRY_ALLOWED_URLS, value: "http://core:8080,https://harbor.example.com"}
+            - {name: SCANNER_REDIS_URL, value: "rediss://redis:6379/5"}
+            - {name: SCANNER_JOB_QUEUE_WORKER_CONCURRENCY, value: "2"}
+            - {name: SCANNER_GRYPE_TIMEOUT, value: 10m}
+            - {name: SCANNER_GRYPE_OFFLINE, value: "true"}
+            - {name: SCANNER_GRYPE_DB_MAX_AGE, value: 48h}
+            - {name: SCANNER_GRYPE_DB_UPDATE_INTERVAL, value: 1h30m}
+
+  - it: allows every registry only on request
+    set:
+      registry: {allowedURLs: [], insecureAllowAny: true}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SCANNER_REGISTRY_INSECURE_ALLOW_ANY, value: "true"}
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SCANNER_REGISTRY_ALLOWED_URLS}
+          any: true

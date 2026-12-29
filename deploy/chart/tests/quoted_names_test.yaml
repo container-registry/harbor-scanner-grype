@@ -1,0 +1,52 @@
+suite: quoted names
+release:
+  name: t
+templates:
+  - statefulset.yaml
+  - serviceaccount.yaml
+tests:
+  - it: keeps names that look like a number or a boolean strings
+    set:
+      redis.url: redis://redis:6379
+      replicaCount: 1
+      apiAuth.existingSecret: "123"
+      apiAuth.existingSecretKey: "12"
+      storeEncryption.existingSecret: "true"
+      storeEncryption.existingSecretKey: "null"
+      tls.existingSecret: "456"
+      persistence.enabled: true
+      persistence.existingClaim: "789"
+      serviceAccount.name: "false"
+    asserts:
+      - template: statefulset.yaml
+        equal:
+          path: spec.template.spec.serviceAccountName
+          value: "false"
+      - template: serviceaccount.yaml
+        equal:
+          path: metadata.name
+          value: "false"
+      - template: statefulset.yaml
+        contains:
+          path: spec.template.spec.volumes
+          content: {name: database, persistentVolumeClaim: {claimName: "789"}}
+      - template: statefulset.yaml
+        equal:
+          path: spec.template.spec.volumes[?(@.name=="keys")].projected.sources[0].secret.name
+          value: "123"
+      - template: statefulset.yaml
+        equal:
+          path: spec.template.spec.volumes[?(@.name=="keys")].projected.sources[1].secret.name
+          value: "true"
+      - template: statefulset.yaml
+        equal:
+          path: spec.template.spec.volumes[?(@.name=="keys")].projected.sources[2].secret.name
+          value: "456"
+      - template: statefulset.yaml
+        equal:
+          path: spec.template.spec.volumes[?(@.name=="keys")].projected.sources[0].secret.items[0].key
+          value: "12"
+      - template: statefulset.yaml
+        equal:
+          path: spec.template.spec.volumes[?(@.name=="keys")].projected.sources[1].secret.items[0].key
+          value: "null"

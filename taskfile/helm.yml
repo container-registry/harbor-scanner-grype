@@ -11,6 +11,8 @@ vars:
   CHART_DIR: deploy/chart
   CHART_NAME:
     sh: awk -F'[:[:space:]]+' '$1 == "name" { print $2; exit }' deploy/chart/Chart.yaml
+  # For the tasks that render one install. Values that the chart requires belong there.
+  RENDER_VALUES: '{{.CHART_DIR}}/ci/default-values.yaml'
   # Repo-owned yamllint config for chart-testing: release-please's Chart.yaml
   # stamping style fails ct's shipped strict conf.
   CT_LINT_CONF: '{{.CT_LINT_CONF | default "taskfile/ct-lintconf.yaml"}}'
@@ -24,8 +26,8 @@ tasks:
     cmd: helm lint --strict {{.CHART_DIR}}
 
   template:
-    desc: Render the default values and fail on any template error
-    cmd: helm template test {{.CHART_DIR}} > /dev/null
+    desc: Render the smallest set of values and fail on any template error
+    cmd: helm template test {{.CHART_DIR}} -f {{.RENDER_VALUES}} > /dev/null
 
   lint:ct:
     desc: chart-testing lint (Chart.yaml schema, yamllint, every ci/*-values.yaml renders)
@@ -132,8 +134,41 @@ tasks:
       fi
 
   unittest:
-    desc: helm unittest
-    cmd: helm unittest {{.CHART_DIR}}
+    desc: helm unittest, and a render as a dependency of another chart
+    cmds:
+      - helm unittest {{.CHART_DIR}}
+      - task: subchart
+
+  subchart:
+    desc: Render the chart as a dependency and require the output of a direct render
+    # The parent defines helpers with general names. Helm shares helper names
+    # between charts, so a helper without the chart name would be replaced.
+    cmd: |
+      set -eu
+      dir="$(mktemp -d "${TMPDIR:-/tmp}/chart-subchart.XXXXXX")"
+      trap 'rm -rf "${dir}"' EXIT
+      name="$(sed -n 's/^name: //p' {{.CHART_DIR}}/Chart.yaml)"
+      mkdir -p "${dir}/parent/templates" "${dir}/parent/charts"
+      cp -R {{.CHART_DIR}} "${dir}/parent/charts/${name}"
+      printf '%s\n' 'apiVersion: v2' 'name: parent' 'version: 0.0.0' 'dependencies:' \
+        "  - name: ${name}" '    version: ">=0.0.0-0"' "    condition: ${name}.enabled" > "${dir}/parent/Chart.yaml"
+      for helper in name fullname chart labels selectorLabels image serviceAccountName; do
+        printf '{{ "{{" }}- define "app.%s" -{{ "}}" }}\nfrom-parent: "true"\n{{ "{{" }}- end {{ "}}" }}\n' "${helper}"
+      done > "${dir}/parent/templates/_helpers.tpl"
+      {
+        printf 'global:\n  imageRegistry: registry.example.com\n%s:\n  enabled: true\n' "${name}"
+        sed -e '/^---$/d' -e 's/^/  /' {{.CHART_DIR}}/ci/gitops-values.yaml
+      } > "${dir}/values.yaml"
+      helm template app {{.CHART_DIR}} --namespace app -f {{.CHART_DIR}}/ci/gitops-values.yaml > "${dir}/direct.out"
+      helm template app "${dir}/parent" --namespace app -f "${dir}/values.yaml" > "${dir}/subchart.out"
+      grep -v '^# Source: ' "${dir}/direct.out" > "${dir}/direct.yaml"
+      grep -v '^# Source: ' "${dir}/subchart.out" > "${dir}/subchart.yaml"
+      diff -u "${dir}/direct.yaml" "${dir}/subchart.yaml"
+      helm template app "${dir}/parent" --namespace app -f "${dir}/values.yaml" --set "${name}.enabled=false" > "${dir}/off.yaml"
+      if grep -q '^kind:' "${dir}/off.yaml"; then
+        echo "The chart renders although its condition is false." >&2
+        exit 1
+      fi
 
   gitops-determinism:
     desc: Render the GitOps scenario twice and require byte-identical output
@@ -156,7 +191,7 @@ tasks:
       set -eu
       scan="$(mktemp -d "${TMPDIR:-/tmp}/chart-trivy.XXXXXX")"
       trap 'rm -rf "${scan}"' EXIT
-      helm template test {{.CHART_DIR}} > "${scan}/manifests.yaml"
+      helm template test {{.CHART_DIR}} -f {{.RENDER_VALUES}} > "${scan}/manifests.yaml"
       if command -v trivy >/dev/null 2>&1; then
         trivy config "${scan}/manifests.yaml" \
           --ignorefile {{.CHART_DIR}}/.trivyignore --severity HIGH,CRITICAL --exit-code 1
@@ -181,7 +216,7 @@ tasks:
       esac
       scan="$(mktemp -d "${TMPDIR:-/tmp}/chart-trivy.XXXXXX")"
       trap 'rm -rf "${scan}"' EXIT
-      helm template test {{.CHART_DIR}} > "${scan}/manifests.yaml"
+      helm template test {{.CHART_DIR}} -f {{.RENDER_VALUES}} > "${scan}/manifests.yaml"
       if command -v trivy >/dev/null 2>&1; then
         trivy config "${scan}/manifests.yaml" \
           --ignorefile {{.CHART_DIR}}/.trivyignore \
