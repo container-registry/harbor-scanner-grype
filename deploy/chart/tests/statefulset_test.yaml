@@ -113,6 +113,10 @@ tests:
       - equal:
           path: spec.template.spec.containers[0].readinessProbe.httpGet.path
           value: /probe/ready
+      # The adapter waits up to 2 s for Redis, the default of Kubernetes is 1 s.
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.timeoutSeconds
+          value: 3
 
   - it: omits the probes when disabled
     set:

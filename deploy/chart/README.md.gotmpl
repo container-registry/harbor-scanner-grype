@@ -45,7 +45,8 @@ The render fails, with a message that names the value, unless these are set:
 
 - `registry.allowedURLs`: the registries that a scan may contact. Harbor sends
   its internal address if the scanner is registered with "Use internal registry
-  address", and its external URL otherwise.
+  address", and its external URL otherwise. For a test, `registry.insecureAllowAny: true`
+  allows any registry instead, and then `allowedURLs` must stay empty.
 - `redis.existingSecret`: a Secret with the URL of a Redis server, which the
   chart does not install. `redis.url` takes a URL without credentials instead.
 
@@ -122,7 +123,10 @@ Interrogation Services, Scanners, and add a scanner:
 
 - Endpoint: `http://RELEASE-{{ .Name }}.NAMESPACE.svc:8080`, or `https` with
   `tls.existingSecret`. The notes that `helm install` prints have the exact URL.
-- Authorization: `APIKey`, with the key from the Secret:
+- Authorization: `APIKey`, with the key from the Secret. With
+  `apiAuth.existingSecret`, use the command that `helm install` prints in its
+  notes, because it reads the Secret and the key that you configured. For the
+  Secret of the chart:
 
 ```sh
 kubectl -n NAMESPACE get secret RELEASE-{{ .Name }}-api-key \

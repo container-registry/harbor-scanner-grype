@@ -12,6 +12,9 @@ tests:
       replicaCount: 2
     asserts:
       - equal:
+          path: spec.replicas
+          value: 2
+      - equal:
           path: spec.volumeClaimTemplates
           value:
             - metadata: {name: database}
