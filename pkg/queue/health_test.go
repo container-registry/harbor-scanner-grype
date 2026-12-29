@@ -11,18 +11,21 @@ import (
 )
 
 func TestCheckBackend(t *testing.T) {
-	for reply, expected := range map[string]string{
-		"": "",
-		"ERR unknown command 'XAUTOCLAIM', with args beginning with: ":        "needs the XAUTOCLAIM command",
-		"NOPERM this user has no permissions to run the 'xautoclaim' command": "checking the XAUTOCLAIM command of the Redis server: NOPERM",
+	for _, tc := range []struct{ command, reply, expected string }{
+		{"XAUTOCLAIM", "", ""},
+		{"XAUTOCLAIM", "ERR unknown command 'XAUTOCLAIM', with args beginning with: ", "needs the XAUTOCLAIM command"},
+		{"XAUTOCLAIM", "NOPERM this user has no permissions to run the 'xautoclaim' command", "checking the XAUTOCLAIM command of the Redis server: NOPERM"},
+		// The renewal of a lease needs it, and a missing permission would show only after one lease interval.
+		{"XCLAIM", "NOPERM this user has no permissions to run the 'xclaim' command", "checking the XCLAIM command of the Redis server: NOPERM"},
 	} {
-		t.Run(expected, func(t *testing.T) {
+		reply, expected := tc.reply, tc.expected
+		t.Run(tc.command+" "+expected, func(t *testing.T) {
 			q := newTestQueue(t)
 			q.enqueue(t)
 			c := q.consumer()
 			q.receive(t, c)
 			q.backend.Server().SetPreHook(func(peer *server.Peer, cmd string, args ...string) bool {
-				if cmd != "XAUTOCLAIM" {
+				if cmd != tc.command {
 					return false
 				}
 				assert.Equal(t, testStream, args[0])
