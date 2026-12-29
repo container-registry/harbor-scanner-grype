@@ -83,7 +83,7 @@ func failure(ctx context.Context, tool string, out output, err error, secrets cr
 	}
 
 	if kind, reason := classify(diagnostics); kind != ErrorUnknown {
-		return &ScanError{kind, reason}
+		return &ScanError{kind, secrets.redact(reason)}
 	}
 	detail := diagnostics
 	if i := strings.LastIndex(detail, " ERROR "); i >= 0 {
