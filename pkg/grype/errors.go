@@ -216,12 +216,7 @@ func readTail(path string, limit int64) (string, error) {
 	content, err := io.ReadAll(io.NewSectionReader(file, start, limit))
 	text := string(content)
 	if start > 0 {
-		_, rest, _ := strings.Cut(text, "\n")
-		if strings.TrimSpace(rest) == "" {
-			// One long line: only its first word is cut.
-			_, rest, _ = strings.Cut(text, " ")
-		}
-		text = rest
+		_, text, _ = strings.Cut(text, "\n")
 	}
 	return strings.ToValidUTF8(text, ""), err
 }
