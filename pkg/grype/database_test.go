@@ -278,11 +278,74 @@ func TestInstallUpdate_WaitsForScans(t *testing.T) {
 		_, err := r.installUpdate(t.Context(), newTestWorkspace(t))
 		done <- err
 	}()
-	time.Sleep(50 * time.Millisecond)
+	// A reader is refused only once the updater waits for the lock.
+	require.Eventually(t, func() bool {
+		if r.databaseLock.TryRLock() {
+			r.databaseLock.RUnlock()
+			return false
+		}
+		return true
+	}, 5*time.Second, time.Millisecond)
 	assert.Empty(t, commands(t, r.config.Binary))
 	r.databaseLock.RUnlock()
 	require.NoError(t, <-done)
 	assert.Equal(t, []string{"db update"}, commands(t, r.config.Binary))
+}
+
+// A scan that is canceled while an update runs must not wait for the update,
+// and must not keep the lock.
+func TestRLockDatabase_EndsWithContext(t *testing.T) {
+	r := newTestRunner(t)
+	r.databaseLock.Lock()
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error)
+	go func() { done <- r.rLockDatabase(ctx) }()
+	cancel()
+	select {
+	case err := <-done:
+		require.ErrorIs(t, err, context.Canceled)
+	case <-time.After(5 * time.Second):
+		t.Fatal("the canceled scan still waits for the update")
+	}
+	r.databaseLock.Unlock()
+
+	// Both are ready: the lock is free and ctx is done. The scan gets no lock.
+	require.ErrorIs(t, r.rLockDatabase(ctx), context.Canceled)
+	require.True(t, r.databaseLock.TryLock(), "the lock is still held")
+	r.databaseLock.Unlock()
+
+	require.NoError(t, r.rLockDatabase(t.Context()))
+	r.databaseLock.RUnlock()
+}
+
+// Exit code 100 of db check says that there is an update. Another code with a
+// document is a failure.
+func TestUpdateAvailable_ExitCodes(t *testing.T) {
+	logs := captureLogs(t)
+	r := newTestRunner(t, checkRun(t, "true"))
+	available, err := r.updateAvailable(t.Context(), newTestWorkspace(t))
+	require.NoError(t, err)
+	assert.True(t, available)
+	assert.NotContains(t, logs.String(), "Running a scanner failed")
+
+	run := checkRun(t, "false")
+	run.ExitCode = 2
+	r = newTestRunner(t, run)
+	_, err = r.updateAvailable(t.Context(), newTestWorkspace(t))
+	require.Error(t, err)
+}
+
+// The readiness probe treats the first download as a start, not as a failure.
+func TestDatabaseUpdating(t *testing.T) {
+	r := newTestRunner(t, statusRun(t, missingStatus, 1), checkRun(t, "true"), fakeRun{Args: "db update", Hang: true})
+	assert.False(t, r.DatabaseUpdating())
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error)
+	go func() { done <- r.refreshDatabase(ctx) }()
+	require.Eventually(t, r.DatabaseUpdating, 5*time.Second, 5*time.Millisecond)
+	cancel()
+	require.Error(t, <-done)
+	assert.False(t, r.DatabaseUpdating())
 }
 
 func TestUpdateDatabase(t *testing.T) {

@@ -17,22 +17,41 @@ import (
 const healthTimeout = 2 * time.Second
 
 // CheckBackend returns an error if the Redis server cannot recover abandoned
-// scans, because it has no XAUTOCLAIM command or because the Redis user may not
-// run it on the queue. It names a consumer group that does not exist, so it
-// changes nothing, and Redis says so only after it has checked the permissions.
+// scans or renew their leases. That is the case if it has no XAUTOCLAIM command,
+// or if the Redis user may not run XAUTOCLAIM or XCLAIM on the queue. Both
+// commands name a consumer group that does not exist, so they change nothing,
+// and Redis says so only after it has checked the permissions.
 func CheckBackend(ctx context.Context, config etc.JobQueue, rdb *redis.Client) error {
-	err := rdb.XAutoClaim(ctx, &redis.XAutoClaimArgs{
-		Stream: streamName(config.Namespace), Group: "startup-check", Consumer: "startup-check",
-		MinIdle: time.Hour, Start: "0-0", Count: 1,
-	}).Err()
-	switch {
-	case err == nil, redis.HasErrorPrefix(err, "NOGROUP"):
-		return nil
-	case redis.HasErrorPrefix(err, "unknown command"):
-		return errors.New("the scan queue needs the XAUTOCLAIM command of Redis 6.2 or a compatible server")
-	default:
-		return fmt.Errorf("checking the XAUTOCLAIM command of the Redis server: %w", err)
+	stream := streamName(config.Namespace)
+	// The lease renewal runs XCLAIM, so a user without it must fail at the start.
+	checks := []struct {
+		command string
+		run     func() error
+	}{
+		{"XAUTOCLAIM", func() error {
+			return rdb.XAutoClaim(ctx, &redis.XAutoClaimArgs{
+				Stream: stream, Group: "startup-check", Consumer: "startup-check",
+				MinIdle: time.Hour, Start: "0-0", Count: 1,
+			}).Err()
+		}},
+		{"XCLAIM", func() error {
+			return rdb.XClaimJustID(ctx, &redis.XClaimArgs{
+				Stream: stream, Group: "startup-check", Consumer: "startup-check",
+				MinIdle: time.Hour, Messages: []string{"0-1"},
+			}).Err()
+		}},
 	}
+	for _, check := range checks {
+		err := check.run()
+		switch {
+		case err == nil, redis.HasErrorPrefix(err, "NOGROUP"):
+		case redis.HasErrorPrefix(err, "unknown command"):
+			return fmt.Errorf("the scan queue needs the %s command of Redis 6.2 or a compatible server", check.command)
+		default:
+			return fmt.Errorf("checking the %s command of the Redis server: %w", check.command, err)
+		}
+	}
+	return nil
 }
 
 // Healthy returns an error if the Redis server cannot deliver scans, because it

@@ -83,9 +83,17 @@ func failure(ctx context.Context, tool string, out output, err error, secrets cr
 	}
 
 	if kind, reason := classify(diagnostics); kind != ErrorUnknown {
-		return &ScanError{kind, secrets.redact(reason)}
+		// Cut last: half a password would not be recognized.
+		return &ScanError{kind, truncate(secrets.redact(reason), maxDetail)}
 	}
-	detail := diagnostics
+	// Before the white space changes, because a password can contain it.
+	detail := secrets.redact(diagnostics)
+	if strings.Contains(detail, "could not determine source") {
+		// The registry answered in a way that none of the known markers covers.
+		slog.Error("Reading the image from the registry failed", slog.String("tool", tool),
+			slog.String("diagnostics", truncate(strings.Join(strings.Fields(detail), " "), maxDetail)))
+		return &ScanError{ErrorUnknown, "the registry answered in a way that the scan cannot use, see the adapter log"}
+	}
 	if i := strings.LastIndex(detail, " ERROR "); i >= 0 {
 		detail = detail[i+len(" ERROR "):]
 	}
@@ -93,7 +101,7 @@ func failure(ctx context.Context, tool string, out output, err error, secrets cr
 	if detail == "" {
 		return withoutDiagnostics(tool, err, readErr)
 	}
-	return &ScanError{ErrorUnknown, fmt.Sprintf("%s failed: %s", tool, truncate(secrets.redact(detail), maxDetail))}
+	return &ScanError{ErrorUnknown, fmt.Sprintf("%s failed: %s", tool, truncate(detail, maxDetail))}
 }
 
 // withoutDiagnostics returns the error for a command that has not written why it
@@ -132,7 +140,7 @@ func classify(diagnostics string) (ErrorKind, string) {
 	switch {
 	case has("failed to load vulnerability db: "):
 		_, detail, _ := strings.Cut(diagnostics, "failed to load vulnerability db: ")
-		return ErrorDatabase, "the vulnerability database cannot be used: " + truncate(strings.TrimSpace(detail), maxDetail)
+		return ErrorDatabase, "the vulnerability database cannot be used: " + strings.TrimSpace(detail)
 	case has("TOOMANYREQUESTS: ", "status code 429 "):
 		return ErrorRateLimited, "the registry limits the number of requests, try again later"
 	case has("NOT_FOUND: ", "MANIFEST_UNKNOWN: ", "NAME_UNKNOWN: ", "BLOB_UNKNOWN: ", "status code 404 "):
@@ -192,7 +200,8 @@ func truncate(text string, limit int) string {
 	return strings.ToValidUTF8(text[:limit], "") + "..."
 }
 
-// readTail returns at most the last limit bytes of a file.
+// readTail returns at most the last limit bytes of a file. It leaves out the
+// line that the limit cuts, which could start with half a password.
 func readTail(path string, limit int64) (string, error) {
 	file, err := os.Open(path)
 	if err != nil {
@@ -203,6 +212,14 @@ func readTail(path string, limit int64) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	content, err := io.ReadAll(io.NewSectionReader(file, max(0, info.Size()-limit), limit))
-	return strings.ToValidUTF8(string(content), ""), err
+	start := info.Size() - limit
+	if start <= 0 {
+		content, err := io.ReadAll(io.LimitReader(file, limit))
+		return strings.ToValidUTF8(string(content), ""), err
+	}
+	// One byte more, because a line break in front of the window means that its
+	// first line is complete.
+	content, err := io.ReadAll(io.NewSectionReader(file, start-1, limit+1))
+	_, text, _ := strings.Cut(string(content), "\n")
+	return strings.ToValidUTF8(text, ""), err
 }

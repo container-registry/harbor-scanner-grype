@@ -20,6 +20,8 @@ type Runner struct {
 	databaseLock    sync.RWMutex
 	databaseBuiltAt atomic.Pointer[time.Time]
 	databaseChecked atomic.Bool
+	// databaseUpdating is true while a refresh may download a database.
+	databaseUpdating atomic.Bool
 	// databaseUsable logs only the first time that the database can be used.
 	databaseUsable sync.Once
 	scannerLock    sync.Mutex

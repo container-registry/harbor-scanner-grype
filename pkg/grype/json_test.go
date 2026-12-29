@@ -48,6 +48,7 @@ func TestDecodeDocument_Invalid(t *testing.T) {
 		"null items":          `{"items": null, "name": ""}`,
 		"items not an array":  `{"items": {}, "name": ""}`,
 		"item of wrong type":  `{"items": ["x"], "name": ""}`,
+		"null item":           `{"items": [null], "name": ""}`,
 		"key twice":           `{"items": [], "name": "", "items": []}`,
 		"second document":     testDocument + testDocument,
 		"text after document": testDocument + "x",

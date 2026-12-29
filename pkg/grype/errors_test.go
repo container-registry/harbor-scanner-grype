@@ -150,8 +150,67 @@ func TestFailure_ClassifiedReasonHasNoCredentials(t *testing.T) {
 	assert.NotContains(t, err.UserReason(), "robot")
 }
 
+// An answer that no marker covers has its text in the log and not in Harbor.
+func TestFailure_UnknownRegistryAnswer(t *testing.T) {
+	logs := captureLogs(t)
+	stderr := resolveError("GET unexpected status code 400 Bad Request: malformed HTTP Authorization header p@ss/w0rd")
+	exit1 := exec.Command("/bin/sh", "-c", "exit 1").Run()
+	err := scanError(t, failure(t.Context(), "syft", output{stderr: writeFile(t, stderr)}, exit1, testCredentials))
+	assert.Equal(t, ErrorUnknown, err.Kind)
+	assert.Equal(t, "the registry answered in a way that the scan cannot use, see the adapter log", err.UserReason())
+	assert.Contains(t, logs.String(), "malformed HTTP Authorization header")
+	assert.NotContains(t, logs.String(), "p@ss")
+}
+
+// The white space of the diagnostics changes only after the password is gone.
+func TestFailure_PasswordWithSpaces(t *testing.T) {
+	secrets := credentials{username: "scanner", password: "two  spaces"}
+	for _, stderr := range []string{"[0000] ERROR bad login two  spaces\n", resolveError("odd answer two  spaces")} {
+		logs := captureLogs(t)
+		err := scanError(t, failure(t.Context(), "syft", output{stderr: writeFile(t, stderr)}, errors.New("x"), secrets))
+		assert.NotContains(t, err.UserReason()+logs.String(), "two spaces")
+	}
+}
+
+// No part of a password stays, wherever the reason is cut.
+func TestFailure_PasswordAtTheCut(t *testing.T) {
+	secrets := credentials{username: "scanner", password: "Zq7Zq7Zq7Zq7"}
+	for _, prefix := range []string{"failed to load vulnerability db: ", "[0000] ERROR "} {
+		for length := maxDetail - 80; length <= maxDetail; length++ {
+			stderr := prefix + strings.Repeat("a", length) + secrets.password
+			err := scanError(t, failure(t.Context(), "grype", output{stderr: writeFile(t, stderr)}, errors.New("x"), secrets))
+			assert.NotContains(t, err.UserReason(), "Zq")
+		}
+	}
+}
+
 func TestReadTail(t *testing.T) {
-	tail, err := readTail(writeFile(t, "0123456789"), 4)
-	require.NoError(t, err)
-	assert.Equal(t, "6789", tail)
+	for content, want := range map[string]string{
+		"789":              "789",
+		"0123456789":       "",
+		"first\nsecond\nx": "x",
+		"first\nsecond\n":  "second\n",
+		"\n1234567":        "1234567",
+		"012345 78\n":      "",
+	} {
+		tail, err := readTail(writeFile(t, content), 7)
+		require.NoError(t, err)
+		assert.Equal(t, want, tail, content)
+	}
+}
+
+// The start of the window can be inside a password.
+func TestFailure_PasswordAtTheStartOfTheTail(t *testing.T) {
+	secrets := credentials{username: "scanner", password: "Zq7Zq7 Zq7Zq7"}
+	exit1 := exec.Command("/bin/sh", "-c", "exit 1").Run()
+	for end, want := range map[string]string{
+		"\nthe reason": "grype failed: the reason",
+		" the reason":  "grype failed without a message, see the adapter log",
+	} {
+		for cut := range len(secrets.password) {
+			stderr := "first " + secrets.password + strings.Repeat("a", maxDiagnostics-cut-len(end)) + end
+			err := scanError(t, failure(t.Context(), "grype", output{stderr: writeFile(t, stderr)}, exit1, secrets))
+			assert.Equal(t, want, err.UserReason())
+		}
+	}
 }

@@ -90,12 +90,16 @@ func TestLease_RenewalKeepsTheDelivery(t *testing.T) {
 	require.NoError(t, err)
 	defer release()
 
-	require.Eventually(t, func() bool {
+	renewed := func() bool {
 		pending, err := q.rdb.XPendingExt(t.Context(), &redis.XPendingExtArgs{
 			Stream: testStream, Group: workerGroup, Start: "-", End: "+", Count: 1,
 		}).Result()
 		return err == nil && len(pending) == 1 && pending[0].Consumer == c.name && pending[0].Idle == 0
-	}, 5*time.Second, time.Millisecond)
+	}
+	require.Eventually(t, renewed, 5*time.Second, time.Millisecond)
+	// Time passes again. Only a second renewal makes the delivery fresh again.
+	q.backend.SetTime(time.Now().Add(2 * time.Hour))
+	require.Eventually(t, renewed, 5*time.Second, time.Millisecond)
 	claimed, _, err := q.rdb.XAutoClaim(t.Context(), &redis.XAutoClaimArgs{
 		Stream: testStream, Group: workerGroup, Consumer: "other", MinIdle: time.Minute, Start: "0-0",
 	}).Result()
