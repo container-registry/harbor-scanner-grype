@@ -60,3 +60,16 @@ func TestCapability_JSON(t *testing.T) {
 	require.NoError(t, err)
 	assert.JSONEq(t, payload, string(b))
 }
+
+func TestMIMEType_ParseDoesNotShareParams(t *testing.T) {
+	for _, value := range []string{"", "*/*", MimeTypeSecurityVulnerabilityReport.String(), MimeTypeSecuritySBOMReport.String()} {
+		var mt MIMEType
+		require.NoError(t, mt.Parse(value))
+		if mt.Params == nil {
+			mt.Params = map[string]string{}
+		}
+		mt.Params["version"] = "changed"
+		assert.NotEqual(t, "changed", MimeTypeSecurityVulnerabilityReport.Params["version"], value)
+		assert.NotEqual(t, "changed", MimeTypeSecuritySBOMReport.Params["version"], value)
+	}
+}

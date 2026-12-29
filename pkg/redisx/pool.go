@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -112,9 +113,13 @@ func parseSentinelURL(configURL *url.URL) (*redis.FailoverOptions, error) {
 		return nil, errors.New("no monitor name")
 	}
 
+	hosts := strings.Split(configURL.Host, ",")
+	if slices.Contains(hosts, "") {
+		return nil, errors.New("empty sentinel host")
+	}
 	options := &redis.FailoverOptions{
 		MasterName:    monitor,
-		SentinelAddrs: strings.Split(configURL.Host, ","),
+		SentinelAddrs: hosts,
 		Username:      configURL.User.Username(),
 	}
 	options.Password, _ = configURL.User.Password()

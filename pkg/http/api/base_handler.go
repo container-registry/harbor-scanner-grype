@@ -27,6 +27,9 @@ type BaseHandler struct{}
 // and nothing after it but white space. The returned error is ready for
 // WriteJSONError. Do not log the body: a scan request carries registry credentials.
 func (h *BaseHandler) ReadJSON(res http.ResponseWriter, req *http.Request, dst any) *harbor.Error {
+	if req.ContentLength > MaxRequestBodySize {
+		return tooLargeError(MaxRequestBodySize)
+	}
 	decoder := json.NewDecoder(http.MaxBytesReader(res, req.Body, MaxRequestBodySize))
 	err := decoder.Decode(dst)
 	if err == nil {
@@ -39,14 +42,18 @@ func (h *BaseHandler) ReadJSON(res http.ResponseWriter, req *http.Request, dst a
 		}
 	}
 	if tooLarge, ok := errors.AsType[*http.MaxBytesError](err); ok {
-		return &harbor.Error{
-			HTTPCode: http.StatusRequestEntityTooLarge,
-			Message:  fmt.Sprintf("request body exceeds %d bytes", tooLarge.Limit),
-		}
+		return tooLargeError(tooLarge.Limit)
 	}
 	return &harbor.Error{
 		HTTPCode: http.StatusBadRequest,
 		Message:  fmt.Sprintf("unmarshaling request body: %s", err),
+	}
+}
+
+func tooLargeError(limit int64) *harbor.Error {
+	return &harbor.Error{
+		HTTPCode: http.StatusRequestEntityTooLarge,
+		Message:  fmt.Sprintf("request body exceeds %d bytes", limit),
 	}
 }
 
