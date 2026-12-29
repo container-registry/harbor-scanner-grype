@@ -1,0 +1,37 @@
+{{/*
+Rules that values.schema.json cannot express with a readable message. This file
+renders nothing. A message never repeats a value that can hold a credential.
+*/}}
+{{- if and .Values.apiAuth.insecureDisabled .Values.apiAuth.existingSecret }}
+{{- fail "apiAuth.insecureDisabled cannot be combined with apiAuth.existingSecret: unset one of them" }}
+{{- end }}
+
+{{- if .Values.registry.insecureAllowAny }}
+{{- if .Values.registry.allowedURLs }}
+{{- fail "registry.insecureAllowAny cannot be combined with registry.allowedURLs: unset one of them" }}
+{{- end }}
+{{- else if not .Values.registry.allowedURLs }}
+{{- fail "registry.allowedURLs is required: list the URL that Harbor sends in its scan requests, for example https://harbor.example.com" }}
+{{- end }}
+
+{{- if and .Values.redis.existingSecret .Values.redis.url }}
+{{- fail "set only one of redis.existingSecret and redis.url" }}
+{{- else if not (or .Values.redis.existingSecret .Values.redis.url) }}
+{{- fail "redis.existingSecret is required: name a Secret that holds the Redis URL, or set redis.url to a URL without credentials" }}
+{{- else if contains "@" .Values.redis.url }}
+{{- fail "redis.url must not contain credentials, because it is visible in the pod: put the URL in a Secret and name it in redis.existingSecret" }}
+{{- end }}
+
+{{- if and .Values.persistence.enabled .Values.persistence.existingClaim (gt (int .Values.replicaCount) 1) }}
+{{- fail "persistence.existingClaim is one volume for one replica: set replicaCount to 1, or leave it empty so that each replica gets a claim" }}
+{{- end }}
+
+{{- $own := list "SCANNER_API_AUTH_API_KEY" }}
+{{- range include "harbor-scanner-grype.env" . | fromYamlArray }}
+{{- $own = append $own .name }}
+{{- end }}
+{{- range .Values.extraEnv }}
+{{- if has .name $own }}
+{{- fail (printf "extraEnv must not set %s: use the value of the chart for it" .name) }}
+{{- end }}
+{{- end }}

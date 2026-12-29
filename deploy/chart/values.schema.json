@@ -4,6 +4,14 @@
   "type": "object",
   "additionalProperties": false,
   "properties": {
+    "enabled": {
+      "type": "boolean",
+      "description": "Not used by this chart. A parent chart can set it as the condition of this dependency, and Helm passes it on."
+    },
+    "global": {
+      "type": "object",
+      "description": "Not used by this chart. Helm passes the global values of a parent chart to every dependency."
+    },
     "replicaCount": {"type": "integer", "minimum": 0},
     "image": {
       "type": "object",
@@ -15,6 +23,77 @@
         "pullPolicy": {"type": "string", "enum": ["Always", "IfNotPresent", "Never"]}
       }
     },
+    "apiAuth": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "existingSecret": {"type": "string"},
+        "existingSecretKey": {"type": "string", "minLength": 1},
+        "insecureDisabled": {"type": "boolean"}
+      }
+    },
+    "tls": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {"existingSecret": {"type": "string"}}
+    },
+    "storeEncryption": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "existingSecret": {"type": "string"},
+        "existingSecretKey": {"type": "string", "minLength": 1}
+      }
+    },
+    "registry": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "allowedURLs": {
+          "type": "array",
+          "items": {"type": "string", "pattern": "^https?://[^/@?#,*\\s]+/?$"}
+        },
+        "insecureAllowAny": {"type": "boolean"},
+        "caConfigMap": {"type": "string"}
+      }
+    },
+    "redis": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "existingSecret": {"type": "string"},
+        "existingSecretKey": {"type": "string", "minLength": 1},
+        "url": {"type": "string"}
+      }
+    },
+    "grype": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "timeout": {"$ref": "#/$defs/duration"},
+        "offline": {"type": "boolean"},
+        "dbMaxAge": {"$ref": "#/$defs/duration"},
+        "dbUpdateInterval": {"$ref": "#/$defs/duration"}
+      }
+    },
+    "persistence": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "existingClaim": {"type": "string"},
+        "storageClass": {"type": "string"},
+        "size": {"$ref": "#/$defs/size"}
+      }
+    },
+    "reports": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {"sizeLimit": {"$ref": "#/$defs/size"}}
+    },
+    "terminationGracePeriodSeconds": {"type": "integer", "minimum": 30},
+    "logLevel": {"type": "string", "enum": ["error", "warn", "info", "debug"]},
+    "workerConcurrency": {"type": "integer", "minimum": 1},
     "imagePullSecrets": {
       "type": "array",
       "items": {
@@ -57,9 +136,9 @@
         "limits": {"$ref": "#/$defs/resourceList"}
       }
     },
+    "startupProbe": {"$ref": "#/$defs/httpProbe"},
     "livenessProbe": {"$ref": "#/$defs/httpProbe"},
     "readinessProbe": {"$ref": "#/$defs/httpProbe"},
-    "args": {"type": "array", "items": {"type": "string"}},
     "extraEnv": {
       "type": "array",
       "items": {
@@ -89,8 +168,11 @@
         "enabled": {"type": "boolean"},
         "path": {"type": "string", "pattern": "^/"},
         "initialDelaySeconds": {"type": "integer", "minimum": 0},
-        "periodSeconds": {"type": "integer", "minimum": 1}
+        "periodSeconds": {"type": "integer", "minimum": 1},
+        "failureThreshold": {"type": "integer", "minimum": 1}
       }
-    }
+    },
+    "size": {"type": "string", "pattern": "^[1-9][0-9]*[KMGT]i?$"},
+    "duration": {"type": "string", "pattern": "^([0-9]+(\\.[0-9]+)?(ms|s|m|h))+$"}
   }
 }

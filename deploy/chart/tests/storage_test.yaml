@@ -1,0 +1,89 @@
+---
+suite: storage
+release:
+  name: t
+templates:
+  - statefulset.yaml
+values:
+  - ../ci/default-values.yaml
+tests:
+  - it: gives each replica a claim for its database by default
+    set:
+      replicaCount: 2
+    asserts:
+      - equal:
+          path: spec.volumeClaimTemplates
+          value:
+            - metadata: {name: database}
+              spec:
+                accessModes: [ReadWriteOnce]
+                resources: {requests: {storage: 10Gi}}
+      - notContains:
+          path: spec.template.spec.volumes
+          content: {name: database}
+          any: true
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: {name: database, mountPath: /home/scanner/.cache/grype}
+      - equal:
+          path: spec.podManagementPolicy
+          value: Parallel
+
+  - it: uses the storage class and the size of the values
+    set:
+      persistence: {storageClass: fast, size: 20Gi}
+    asserts:
+      - equal:
+          path: spec.volumeClaimTemplates[0].spec.storageClassName
+          value: fast
+      - equal:
+          path: spec.volumeClaimTemplates[0].spec.resources.requests.storage
+          value: 20Gi
+
+  - it: asks for no storage class with a dash
+    set:
+      persistence.storageClass: "-"
+    asserts:
+      - equal:
+          path: spec.volumeClaimTemplates[0].spec.storageClassName
+          value: ""
+
+  - it: uses an existing claim
+    set:
+      persistence.existingClaim: grype-db
+    asserts:
+      - isNull:
+          path: spec.volumeClaimTemplates
+      - contains:
+          path: spec.template.spec.volumes
+          content: {name: database, persistentVolumeClaim: {claimName: grype-db}}
+
+  - it: keeps the database in the pod without persistence
+    set:
+      persistence.enabled: false
+    asserts:
+      - isNull:
+          path: spec.volumeClaimTemplates
+      - contains:
+          path: spec.template.spec.volumes
+          content: {name: database, emptyDir: {sizeLimit: 10Gi}}
+
+  - it: limits the files of running scans
+    set:
+      reports.sizeLimit: 30Gi
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content: {name: reports, emptyDir: {sizeLimit: 30Gi}}
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: {name: reports, mountPath: /home/scanner/.cache/reports}
+
+  - it: lets the volumes be written by the user of the adapter
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext.fsGroup
+          value: 65532
+      - equal:
+          path: spec.template.spec.terminationGracePeriodSeconds
+          value: 40

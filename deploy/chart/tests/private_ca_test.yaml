@@ -1,0 +1,81 @@
+---
+suite: private CA
+release:
+  name: t
+templates:
+  - statefulset.yaml
+  - validate.yaml
+values:
+  - ../ci/default-values.yaml
+tests:
+  - it: changes nothing by default
+    template: statefulset.yaml
+    asserts:
+      - lengthEqual:
+          path: spec.template.spec.volumes
+          count: 2
+      - lengthEqual:
+          path: spec.template.spec.containers[0].volumeMounts
+          count: 3
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SSL_CERT_DIR}
+          any: true
+
+  - it: mounts the ConfigMap and adds it to the trusted CAs
+    template: statefulset.yaml
+    set:
+      registry.caConfigMap: harbor-ca
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content: {name: registry-ca, configMap: {name: harbor-ca}}
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: {name: registry-ca, mountPath: /etc/harbor-scanner-grype-ca, readOnly: true}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SSL_CERT_DIR, value: /etc/harbor-scanner-grype-ca}
+      # SSL_CERT_FILE would replace the public CAs, which the database download needs.
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SSL_CERT_FILE}
+          any: true
+
+  - it: keeps a ConfigMap name that looks like a number a string
+    template: statefulset.yaml
+    set:
+      registry.caConfigMap: "123"
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content: {name: registry-ca, configMap: {name: "123"}}
+
+  - it: keeps a ConfigMap name that looks like a boolean a string
+    template: statefulset.yaml
+    set:
+      registry.caConfigMap: "true"
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content: {name: registry-ca, configMap: {name: "true"}}
+
+  - it: refuses a second SSL_CERT_DIR
+    template: validate.yaml
+    set:
+      registry.caConfigMap: harbor-ca
+      extraEnv:
+        - {name: SSL_CERT_DIR, value: /etc/other}
+    asserts:
+      - failedTemplate:
+          errorPattern: extraEnv must not set SSL_CERT_DIR
+
+  - it: leaves SSL_CERT_DIR to extraEnv without the ConfigMap
+    template: statefulset.yaml
+    set:
+      extraEnv:
+        - {name: SSL_CERT_DIR, value: /etc/other}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SSL_CERT_DIR, value: /etc/other}
