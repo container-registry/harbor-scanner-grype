@@ -172,6 +172,18 @@ func TestFailure_PasswordWithSpaces(t *testing.T) {
 	}
 }
 
+// No part of a password stays, wherever the reason is cut.
+func TestFailure_PasswordAtTheCut(t *testing.T) {
+	secrets := credentials{username: "scanner", password: "Zq7Zq7Zq7Zq7"}
+	for _, prefix := range []string{"failed to load vulnerability db: ", "[0000] ERROR "} {
+		for length := maxDetail - 80; length <= maxDetail; length++ {
+			stderr := prefix + strings.Repeat("a", length) + secrets.password
+			err := scanError(t, failure(t.Context(), "grype", output{stderr: writeFile(t, stderr)}, errors.New("x"), secrets))
+			assert.NotContains(t, err.UserReason(), "Zq")
+		}
+	}
+}
+
 func TestReadTail(t *testing.T) {
 	tail, err := readTail(writeFile(t, "0123456789"), 4)
 	require.NoError(t, err)

@@ -83,7 +83,8 @@ func failure(ctx context.Context, tool string, out output, err error, secrets cr
 	}
 
 	if kind, reason := classify(diagnostics); kind != ErrorUnknown {
-		return &ScanError{kind, secrets.redact(reason)}
+		// Cut last: half a password would not be recognized.
+		return &ScanError{kind, truncate(secrets.redact(reason), maxDetail)}
 	}
 	// Before the white space changes, because a password can contain it.
 	detail := secrets.redact(diagnostics)
@@ -139,7 +140,7 @@ func classify(diagnostics string) (ErrorKind, string) {
 	switch {
 	case has("failed to load vulnerability db: "):
 		_, detail, _ := strings.Cut(diagnostics, "failed to load vulnerability db: ")
-		return ErrorDatabase, "the vulnerability database cannot be used: " + truncate(strings.TrimSpace(detail), maxDetail)
+		return ErrorDatabase, "the vulnerability database cannot be used: " + strings.TrimSpace(detail)
 	case has("TOOMANYREQUESTS: ", "status code 429 "):
 		return ErrorRateLimited, "the registry limits the number of requests, try again later"
 	case has("NOT_FOUND: ", "MANIFEST_UNKNOWN: ", "NAME_UNKNOWN: ", "BLOB_UNKNOWN: ", "status code 404 "):
