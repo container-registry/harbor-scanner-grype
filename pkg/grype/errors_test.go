@@ -185,7 +185,28 @@ func TestFailure_PasswordAtTheCut(t *testing.T) {
 }
 
 func TestReadTail(t *testing.T) {
-	tail, err := readTail(writeFile(t, "0123456789"), 4)
-	require.NoError(t, err)
-	assert.Equal(t, "6789", tail)
+	for content, want := range map[string]string{
+		"789":              "789",
+		"0123456789":       "",
+		"first\nsecond\nx": "x",
+		"012345 78\n":      "78\n",
+	} {
+		tail, err := readTail(writeFile(t, content), 7)
+		require.NoError(t, err)
+		assert.Equal(t, want, tail, content)
+	}
+}
+
+// The start of the window can be inside a password.
+func TestFailure_PasswordAtTheStartOfTheTail(t *testing.T) {
+	secrets := credentials{username: "scanner", password: "Zq7Zq7Zq7Zq7"}
+	for _, separator := range []string{"\n", " "} {
+		for cut := range len(secrets.password) {
+			end := separator + "the reason"
+			end = strings.Repeat("a", maxDiagnostics-cut-len(end)) + end
+			stderr := "first " + secrets.password + end
+			err := scanError(t, failure(t.Context(), "grype", output{stderr: writeFile(t, stderr)}, errors.New("x"), secrets))
+			assert.Equal(t, "grype failed: the reason", err.UserReason())
+		}
+	}
 }

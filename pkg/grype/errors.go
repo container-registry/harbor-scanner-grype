@@ -200,7 +200,8 @@ func truncate(text string, limit int) string {
 	return strings.ToValidUTF8(text[:limit], "") + "..."
 }
 
-// readTail returns at most the last limit bytes of a file.
+// readTail returns at most the last limit bytes of a file. It leaves out the
+// line that the limit cuts, which could start with half a password.
 func readTail(path string, limit int64) (string, error) {
 	file, err := os.Open(path)
 	if err != nil {
@@ -211,6 +212,16 @@ func readTail(path string, limit int64) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	content, err := io.ReadAll(io.NewSectionReader(file, max(0, info.Size()-limit), limit))
-	return strings.ToValidUTF8(string(content), ""), err
+	start := max(0, info.Size()-limit)
+	content, err := io.ReadAll(io.NewSectionReader(file, start, limit))
+	text := string(content)
+	if start > 0 {
+		_, rest, _ := strings.Cut(text, "\n")
+		if strings.TrimSpace(rest) == "" {
+			// One long line: only its first word is cut.
+			_, rest, _ = strings.Cut(text, " ")
+		}
+		text = rest
+	}
+	return strings.ToValidUTF8(text, ""), err
 }
