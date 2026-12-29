@@ -1,0 +1,109 @@
+{
+  "spdxVersion": "SPDX-2.3",
+  "dataLicense": "CC0-1.0",
+  "SPDXID": "SPDXRef-DOCUMENT",
+  "name": "index.docker.io:443/library/debian",
+  "documentNamespace": "https://anchore.com/syft/image/index.docker.io-443/library/debian-08eb1a01-12b5-4c6c-87d9-2ceeaf37bf42",
+  "creationInfo": {
+    "licenseListVersion": "3.29",
+    "creators": [
+      "Organization: Anchore, Inc",
+      "Tool: syft-1.58.0"
+    ],
+    "created": "2026-12-26T01:06:48Z"
+  },
+  "packages": [
+    {
+      "name": "tar",
+      "SPDXID": "SPDXRef-Package-deb-tar-f4d7528badf23205",
+      "versionInfo": "1.30+dfsg-6+deb10u1",
+      "supplier": "Person: Bdale Garbee (bdale@gag.com)",
+      "originator": "Person: Bdale Garbee (bdale@gag.com)",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "sourceInfo": "acquired package info from DPKG DB: ",
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:tar:tar:1.30\\+dfsg-6\\+deb10u1:*:*:*:*:*:*:*"
+        },
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/tar@1.30%2Bdfsg-6%2Bdeb10u1?arch=amd64&distro=debian-10.13"
+        }
+      ]
+    },
+    {
+      "name": "zlib1g",
+      "SPDXID": "SPDXRef-Package-deb-zlib1g-4a62fc030b606aa7",
+      "versionInfo": "1:1.2.11.dfsg-1+deb10u2",
+      "supplier": "Person: Mark Brown (broonie@debian.org)",
+      "originator": "Person: Mark Brown (broonie@debian.org)",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "sourceInfo": "acquired package info from DPKG DB: ",
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:zlib1g:zlib1g:1\\:1.2.11.dfsg-1\\+deb10u2:*:*:*:*:*:*:*"
+        },
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/zlib1g@1%3A1.2.11.dfsg-1%2Bdeb10u2?arch=amd64&distro=debian-10.13&upstream=zlib"
+        }
+      ]
+    },
+    {
+      "name": "index.docker.io:443/library/debian",
+      "SPDXID": "SPDXRef-DocumentRoot-Image-index.docker.io-443-library-debian",
+      "versionInfo": "sha256:bb3dc79fddbca7e8903248ab916bb775c96ec61014b3d02b4f06043b604726dc",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "32220ea48be72979c9f0810d69f3de9145c9584c2ee966c6ec26edbcf4640c0b"
+        }
+      ],
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:oci/index.docker.io%3A443%2Flibrary%2Fdebian@sha256%3A32220ea48be72979c9f0810d69f3de9145c9584c2ee966c6ec26edbcf4640c0b?arch=amd64"
+        }
+      ],
+      "primaryPackagePurpose": "CONTAINER"
+    }
+  ],
+  "relationships": [
+    {
+      "spdxElementId": "SPDXRef-DocumentRoot-Image-index.docker.io-443-library-debian",
+      "relatedSpdxElement": "SPDXRef-Package-deb-tar-f4d7528badf23205",
+      "relationshipType": "CONTAINS"
+    },
+    {
+      "spdxElementId": "SPDXRef-DocumentRoot-Image-index.docker.io-443-library-debian",
+      "relatedSpdxElement": "SPDXRef-Package-deb-zlib1g-4a62fc030b606aa7",
+      "relationshipType": "CONTAINS"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relatedSpdxElement": "SPDXRef-DocumentRoot-Image-index.docker.io-443-library-debian",
+      "relationshipType": "DESCRIBES"
+    }
+  ]
+}

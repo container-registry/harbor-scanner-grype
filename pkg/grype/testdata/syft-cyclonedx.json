@@ -1,0 +1,141 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "serialNumber": "urn:uuid:e993c66c-e864-4c27-acd8-df181724349a",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-26T06:36:48+05:30",
+    "tools": {
+      "components": [
+        {
+          "type": "application",
+          "author": "anchore",
+          "name": "syft",
+          "version": "1.58.0"
+        }
+      ]
+    },
+    "component": {
+      "bom-ref": "462b5b31d5f4069b",
+      "type": "container",
+      "name": "index.docker.io:443/library/debian",
+      "version": "sha256:bb3dc79fddbca7e8903248ab916bb775c96ec61014b3d02b4f06043b604726dc"
+    }
+  },
+  "components": [
+    {
+      "bom-ref": "pkg:deb/debian/tar@1.30%2Bdfsg-6%2Bdeb10u1?arch=amd64&distro=debian-10.13&package-id=f4d7528badf23205",
+      "type": "library",
+      "publisher": "Bdale Garbee <bdale@gag.com>",
+      "name": "tar",
+      "version": "1.30+dfsg-6+deb10u1",
+      "cpe": "cpe:2.3:a:tar:tar:1.30\\+dfsg-6\\+deb10u1:*:*:*:*:*:*:*",
+      "purl": "pkg:deb/debian/tar@1.30%2Bdfsg-6%2Bdeb10u1?arch=amd64&distro=debian-10.13",
+      "properties": [
+        {
+          "name": "syft:package:foundBy",
+          "value": "dpkg-db-cataloger"
+        },
+        {
+          "name": "syft:package:type",
+          "value": "deb"
+        },
+        {
+          "name": "syft:package:metadataType",
+          "value": "dpkg-db-entry"
+        },
+        {
+          "name": "syft:metadata:installedSize",
+          "value": "2884"
+        }
+      ]
+    },
+    {
+      "bom-ref": "pkg:deb/debian/zlib1g@1%3A1.2.11.dfsg-1%2Bdeb10u2?arch=amd64&distro=debian-10.13&package-id=4a62fc030b606aa7&upstream=zlib",
+      "type": "library",
+      "publisher": "Mark Brown <broonie@debian.org>",
+      "name": "zlib1g",
+      "version": "1:1.2.11.dfsg-1+deb10u2",
+      "cpe": "cpe:2.3:a:zlib1g:zlib1g:1\\:1.2.11.dfsg-1\\+deb10u2:*:*:*:*:*:*:*",
+      "purl": "pkg:deb/debian/zlib1g@1%3A1.2.11.dfsg-1%2Bdeb10u2?arch=amd64&distro=debian-10.13&upstream=zlib",
+      "externalReferences": [
+        {
+          "url": "pkg:deb/debian/zlib@1%3A1.2.11.dfsg-1%2Bdeb10u2?arch=source&distro=debian-10.13",
+          "type": "source-distribution"
+        }
+      ],
+      "properties": [
+        {
+          "name": "syft:package:foundBy",
+          "value": "dpkg-db-cataloger"
+        },
+        {
+          "name": "syft:package:type",
+          "value": "deb"
+        },
+        {
+          "name": "syft:package:metadataType",
+          "value": "dpkg-db-entry"
+        },
+        {
+          "name": "syft:metadata:installedSize",
+          "value": "170"
+        },
+        {
+          "name": "syft:metadata:source",
+          "value": "zlib"
+        }
+      ]
+    },
+    {
+      "bom-ref": "os:debian@10.13",
+      "type": "operating-system",
+      "name": "debian",
+      "version": "10.13",
+      "description": "Debian GNU/Linux 10 (buster)",
+      "swid": {
+        "tagId": "debian",
+        "name": "debian",
+        "version": "10.13"
+      },
+      "externalReferences": [
+        {
+          "url": "https://bugs.debian.org/",
+          "type": "issue-tracker"
+        },
+        {
+          "url": "https://www.debian.org/",
+          "type": "website"
+        },
+        {
+          "url": "https://www.debian.org/support",
+          "comment": "support",
+          "type": "other"
+        }
+      ],
+      "properties": [
+        {
+          "name": "syft:distro:extendedSupport",
+          "value": "false"
+        },
+        {
+          "name": "syft:distro:id",
+          "value": "debian"
+        },
+        {
+          "name": "syft:distro:prettyName",
+          "value": "Debian GNU/Linux 10 (buster)"
+        },
+        {
+          "name": "syft:distro:versionCodename",
+          "value": "buster"
+        },
+        {
+          "name": "syft:distro:versionID",
+          "value": "10.13"
+        }
+      ]
+    }
+  ]
+}

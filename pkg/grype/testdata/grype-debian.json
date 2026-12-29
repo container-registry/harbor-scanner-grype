@@ -1,0 +1,202 @@
+{
+  "matches": [
+    {
+      "vulnerability": {
+        "id": "CVE-2011-3389",
+        "dataSource": "https://security-tracker.debian.org/tracker/CVE-2011-3389",
+        "namespace": "debian:distro:debian:10",
+        "severity": "Negligible",
+        "urls": [],
+        "description": "The SSL protocol, as used in certain configurations in Microsoft Windows and Mic",
+        "cvss": [],
+        "cwes": [
+          {
+            "cve": "CVE-2011-3389",
+            "cwe": "CWE-326",
+            "source": "nvd@nist.gov",
+            "type": "Primary"
+          }
+        ],
+        "fix": {
+          "versions": [],
+          "state": "not-fixed"
+        }
+      },
+      "relatedVulnerabilities": [
+        {
+          "id": "CVE-2011-3389",
+          "dataSource": "https://nvd.nist.gov/vuln/detail/CVE-2011-3389",
+          "namespace": "nvd:cpe",
+          "severity": "Medium",
+          "urls": [
+            "http://blog.mozilla.com/security/2011/09/27/attack-against-tls-protected-communications/",
+            "http://blogs.technet.com/b/msrc/archive/2011/09/26/microsoft-releases-security-advisory-2588513.aspx"
+          ],
+          "description": "The SSL protocol, as used in certain configurations in Microsoft Windows and Mic",
+          "cvss": [
+            {
+              "source": "nvd@nist.gov",
+              "type": "Primary",
+              "version": "2.0",
+              "vector": "AV:N/AC:M/Au:N/C:P/I:N/A:N",
+              "metrics": {
+                "baseScore": 4.3,
+                "exploitabilityScore": 8.6,
+                "impactScore": 2.9
+              },
+              "vendorMetadata": {}
+            }
+          ],
+          "cwes": [
+            {
+              "cve": "CVE-2011-3389",
+              "cwe": "CWE-326",
+              "source": "nvd@nist.gov",
+              "type": "Primary"
+            }
+          ]
+        }
+      ],
+      "artifact": {
+        "name": "libgnutls30",
+        "version": "3.6.7-4+deb10u12",
+        "type": "deb",
+        "purl": "pkg:deb/debian/libgnutls30@3.6.7-4%2Bdeb10u12?arch=amd64&distro=debian-10.13&upstream=gnutls28"
+      }
+    },
+    {
+      "vulnerability": {
+        "id": "CVE-2019-17543",
+        "dataSource": "https://security-tracker.debian.org/tracker/CVE-2019-17543",
+        "namespace": "debian:distro:debian:10",
+        "severity": "Low",
+        "urls": [],
+        "description": "LZ4 before 1.9.2 has a heap-based buffer overflow in LZ4_write32 (related to LZ4",
+        "cvss": [],
+        "cwes": [
+          {
+            "cve": "CVE-2019-17543",
+            "cwe": "CWE-787",
+            "source": "nvd@nist.gov",
+            "type": "Primary"
+          }
+        ],
+        "fix": {
+          "versions": [],
+          "state": "wont-fix"
+        }
+      },
+      "relatedVulnerabilities": [
+        {
+          "id": "CVE-2019-17543",
+          "dataSource": "https://nvd.nist.gov/vuln/detail/CVE-2019-17543",
+          "namespace": "nvd:cpe",
+          "severity": "High",
+          "urls": [
+            "http://lists.opensuse.org/opensuse-security-announce/2019-10/msg00069.html",
+            "http://lists.opensuse.org/opensuse-security-announce/2019-10/msg00070.html"
+          ],
+          "description": "LZ4 before 1.9.2 has a heap-based buffer overflow in LZ4_write32 (related to LZ4",
+          "cvss": [
+            {
+              "source": "nvd@nist.gov",
+              "type": "Primary",
+              "version": "3.1",
+              "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H",
+              "metrics": {
+                "baseScore": 8.1,
+                "exploitabilityScore": 2.3,
+                "impactScore": 5.9
+              },
+              "vendorMetadata": {}
+            },
+            {
+              "source": "nvd@nist.gov",
+              "type": "Primary",
+              "version": "2.0",
+              "vector": "AV:N/AC:M/Au:N/C:P/I:P/A:P",
+              "metrics": {
+                "baseScore": 6.8,
+                "exploitabilityScore": 8.6,
+                "impactScore": 6.5
+              },
+              "vendorMetadata": {}
+            }
+          ],
+          "cwes": [
+            {
+              "cve": "CVE-2019-17543",
+              "cwe": "CWE-787",
+              "source": "nvd@nist.gov",
+              "type": "Primary"
+            }
+          ]
+        }
+      ],
+      "artifact": {
+        "name": "liblz4-1",
+        "version": "1.8.3-1+deb10u1",
+        "type": "deb",
+        "purl": "pkg:deb/debian/liblz4-1@1.8.3-1%2Bdeb10u1?arch=amd64&distro=debian-10.13&upstream=lz4"
+      }
+    },
+    {
+      "vulnerability": {
+        "id": "CVE-2023-45918",
+        "dataSource": "https://security-tracker.debian.org/tracker/CVE-2023-45918",
+        "namespace": "debian:distro:debian:10",
+        "severity": "Unknown",
+        "urls": [],
+        "description": "ncurses 6.4-20230610 has a NULL pointer dereference in tgetstr in tinfo/lib_term",
+        "cvss": [],
+        "fix": {
+          "versions": [],
+          "state": "wont-fix"
+        },
+        "cwes": []
+      },
+      "relatedVulnerabilities": [
+        {
+          "id": "CVE-2023-45918",
+          "dataSource": "https://nvd.nist.gov/vuln/detail/CVE-2023-45918",
+          "namespace": "nvd:cpe",
+          "severity": "Unknown",
+          "urls": [],
+          "description": "Rejected reason: DO NOT USE THIS CANDIDATE NUMBER. ConsultIDs: none. Reason: Thi",
+          "cvss": [],
+          "cwes": []
+        }
+      ],
+      "artifact": {
+        "name": "libncursesw6",
+        "version": "6.1+20181013-2+deb10u5",
+        "type": "deb",
+        "purl": "pkg:deb/debian/libncursesw6@6.1%2B20181013-2%2Bdeb10u5?arch=amd64&distro=debian-10.13&upstream=ncurses"
+      }
+    }
+  ],
+  "source": {
+    "type": "image",
+    "target": {
+      "userInput": "index.docker.io:443/library/debian@sha256:bb3dc79fddbca7e8903248ab916bb775c96ec61014b3d02b4f06043b604726dc"
+    }
+  },
+  "distro": {
+    "name": "debian",
+    "version": "10.13",
+    "idLike": []
+  },
+  "descriptor": {
+    "name": "grype",
+    "version": "0.124.0",
+    "db": {
+      "status": {
+        "schemaVersion": "v6.1.11",
+        "from": "https://grype.anchore.io/databases/v6/vulnerability-db_v6.1.11_2026-12-23T00:18:54Z_1798179605.tar.zst?checksum=sha256%3Aa27b96bdfa85905de734d8b433d09028d72a8e1e80caafe4b8c5e8220843db58",
+        "built": "2026-12-25T06:20:05Z",
+        "path": "/db/6/vulnerability.db",
+        "valid": true
+      }
+    }
+  }
+}

@@ -1,0 +1,109 @@
+{
+  "artifacts": [
+    {
+      "id": "f4d7528badf23205",
+      "name": "tar",
+      "version": "1.30+dfsg-6+deb10u1",
+      "type": "deb",
+      "foundBy": "dpkg-db-cataloger",
+      "locations": [],
+      "licenses": [],
+      "language": "",
+      "cpes": [
+        {
+          "cpe": "cpe:2.3:a:tar:tar:1.30\\+dfsg-6\\+deb10u1:*:*:*:*:*:*:*",
+          "source": "syft-generated"
+        }
+      ],
+      "purl": "pkg:deb/debian/tar@1.30%2Bdfsg-6%2Bdeb10u1?arch=amd64&distro=debian-10.13",
+      "metadataType": "dpkg-db-entry",
+      "metadata": {
+        "package": "tar",
+        "source": "",
+        "version": "1.30+dfsg-6+deb10u1",
+        "sourceVersion": "",
+        "architecture": "amd64",
+        "maintainer": "Bdale Garbee <bdale@gag.com>",
+        "installedSize": 2884,
+        "files": []
+      }
+    },
+    {
+      "id": "4a62fc030b606aa7",
+      "name": "zlib1g",
+      "version": "1:1.2.11.dfsg-1+deb10u2",
+      "type": "deb",
+      "foundBy": "dpkg-db-cataloger",
+      "locations": [],
+      "licenses": [],
+      "language": "",
+      "cpes": [
+        {
+          "cpe": "cpe:2.3:a:zlib1g:zlib1g:1\\:1.2.11.dfsg-1\\+deb10u2:*:*:*:*:*:*:*",
+          "source": "syft-generated"
+        }
+      ],
+      "purl": "pkg:deb/debian/zlib1g@1%3A1.2.11.dfsg-1%2Bdeb10u2?arch=amd64&distro=debian-10.13&upstream=zlib",
+      "metadataType": "dpkg-db-entry",
+      "metadata": {
+        "package": "zlib1g",
+        "source": "zlib",
+        "version": "1:1.2.11.dfsg-1+deb10u2",
+        "sourceVersion": "",
+        "architecture": "amd64",
+        "maintainer": "Mark Brown <broonie@debian.org>",
+        "installedSize": 170,
+        "files": []
+      }
+    }
+  ],
+  "artifactRelationships": [],
+  "files": [],
+  "source": {
+    "id": "32220ea48be72979c9f0810d69f3de9145c9584c2ee966c6ec26edbcf4640c0b",
+    "name": "index.docker.io:443/library/debian",
+    "version": "sha256:bb3dc79fddbca7e8903248ab916bb775c96ec61014b3d02b4f06043b604726dc",
+    "type": "image",
+    "metadata": {
+      "userInput": "index.docker.io:443/library/debian@sha256:bb3dc79fddbca7e8903248ab916bb775c96ec61014b3d02b4f06043b604726dc",
+      "imageID": "sha256:e1a7bb630c8baa947c5430a7f0965ef6afe71e88e90547aced2e601a89b68399",
+      "manifestDigest": "sha256:32220ea48be72979c9f0810d69f3de9145c9584c2ee966c6ec26edbcf4640c0b",
+      "mediaType": "application/vnd.docker.distribution.manifest.v2+json",
+      "tags": [],
+      "imageSize": 69891447,
+      "layers": [
+        {
+          "mediaType": "application/vnd.docker.image.rootfs.diff.tar.gzip",
+          "digest": "sha256:8a84050e401db52e8497f209ecfcf750d083895608f020cf3f25daaf65837d55",
+          "size": 69891447
+        }
+      ],
+      "manifest": "ewogICAic2NoZW1hVmVyc2lvbiI6IDIsCiAgICJtZWRpYVR5cGUiOiAiYXBwbGljYXRpb24vdm5kLmRvY2tlci5kaXN0cmlidXRpb24ubWFuaWZlc3QudjIranNvbiIsCiAgICJjb25maWciOiB7CiAgICAgICJtZWRpYVR5cGUiOiAiYXBwbGljYXRpb24vdm5kLmRvY2tlci5jb250YWluZXIuaW1hZ2UudjEranNvbiIsCiAgICAgICJzaXplIjogMTQ2MiwKICAgICAgImRpZ2VzdCI6ICJzaGEyNTY6ZTFhN2JiNjMwYzhiYWE5NDdjNTQzMGE3ZjA5NjVlZjZhZmU3MWU4OGU5MDU0N2FjZWQyZTYwMWE4OWI2ODM5OSIKICAgfSwKICAgImxheWVycyI6IFsKICAgICAgewogICAgICAgICAibWVkaWFUeXBlIjogImFwcGxpY2F0aW9uL3ZuZC5kb2NrZXIuaW1hZ2Uucm9vdGZzLmRpZmYudGFyLmd6aXAiLAogICAgICAgICAic2l6ZSI6IDI3MzM3NzAzLAogICAgICAgICAiZGlnZXN0IjogInNoYTI1NjpiMzM4NTYyZjQwYTdmYjczNjBkZmFlOTM1ZGE2ZDdlNDBkMjU0NWRiMThiYzQ2MWQ5ZDcwZWMxYjJiNjU3ZjMzIgogICAgICB9CiAgIF0KfQ==",
+      "config": "",
+      "repoDigests": [
+        "index.docker.io:443/library/debian@sha256:bb3dc79fddbca7e8903248ab916bb775c96ec61014b3d02b4f06043b604726dc"
+      ],
+      "architecture": "amd64",
+      "os": "linux"
+    }
+  },
+  "distro": {
+    "prettyName": "Debian GNU/Linux 10 (buster)",
+    "name": "Debian GNU/Linux",
+    "id": "debian",
+    "version": "10 (buster)",
+    "versionID": "10.13",
+    "versionCodename": "buster",
+    "homeURL": "https://www.debian.org/",
+    "supportURL": "https://www.debian.org/support",
+    "bugReportURL": "https://bugs.debian.org/"
+  },
+  "descriptor": {
+    "name": "syft",
+    "version": "1.58.0"
+  },
+  "schema": {
+    "version": "16.1.13",
+    "url": "https://raw.githubusercontent.com/anchore/syft/main/schema/json/schema-16.1.13.json"
+  }
+}
