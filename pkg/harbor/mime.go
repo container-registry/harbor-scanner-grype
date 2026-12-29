@@ -78,7 +78,7 @@ func (mt MIMEType) String() string {
 // may be left out, but a version the adapter does not produce is an error.
 func (mt *MIMEType) Parse(value string) error {
 	if value == "" || value == "*/*" {
-		*mt = MimeTypeSecurityVulnerabilityReport
+		*mt = clone(MimeTypeSecurityVulnerabilityReport)
 		return nil
 	}
 	mediaType, params, err := mime.ParseMediaType(value)
@@ -92,10 +92,17 @@ func (mt *MIMEType) Parse(value string) error {
 		if version, ok := params["version"]; ok && version != report.Params["version"] {
 			break
 		}
-		*mt = report
+		*mt = clone(report)
 		return nil
 	}
 	return fmt.Errorf("unsupported mime type: %s", value)
+}
+
+// clone copies the parameters, so that a change of a parsed value cannot reach the
+// report types that the adapter advertises.
+func clone(mt MIMEType) MIMEType {
+	mt.Params = maps.Clone(mt.Params)
+	return mt
 }
 
 // Equal reports whether both MIME types have the same type, subtype and parameters.

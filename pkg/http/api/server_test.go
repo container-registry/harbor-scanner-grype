@@ -143,8 +143,15 @@ func TestServer_ShutdownWaitsForActiveRequest(t *testing.T) {
 	require.ErrorIs(t, s.Shutdown(expired), context.Canceled)
 	require.NoError(t, <-done)
 
+	shutdown := make(chan error, 1)
+	go func() { shutdown <- s.Shutdown(t.Context()) }()
+	select {
+	case err := <-shutdown:
+		t.Fatalf("shutdown did not wait for the active request, it returned %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
 	close(release)
-	require.NoError(t, s.Shutdown(t.Context()))
+	require.NoError(t, <-shutdown)
 	require.NoError(t, <-response)
 }
 

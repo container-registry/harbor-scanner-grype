@@ -95,6 +95,10 @@ type RedisPool struct {
 	WriteTimeout      time.Duration `env:"SCANNER_REDIS_POOL_WRITE_TIMEOUT" envDefault:"1s"`
 }
 
+// poolHeadroom is the number of connections that the pool keeps for the commands
+// of the API and of the scans, besides one connection for each worker.
+const poolHeadroom = 4
+
 // LogLevel returns the level named by SCANNER_LOG_LEVEL. An unset or unknown
 // value means info.
 func LogLevel() slog.Level {
@@ -133,6 +137,13 @@ func GetConfig() (Config, error) {
 	}
 	if cfg.JobQueue.WorkerConcurrency < 1 {
 		return cfg, fmt.Errorf("SCANNER_JOB_QUEUE_WORKER_CONCURRENCY must be at least 1, got %d", cfg.JobQueue.WorkerConcurrency)
+	}
+
+	// Each worker waits for scans on a connection of its own. Without more room
+	// than that, no other command gets a connection and the adapter never works.
+	if cfg.RedisPool.MaxActive > 0 {
+		cfg.RedisPool.MaxActive = max(cfg.RedisPool.MaxActive, cfg.JobQueue.WorkerConcurrency+poolHeadroom)
+		cfg.RedisPool.MaxIdle = max(cfg.RedisPool.MaxIdle, min(cfg.RedisPool.MaxActive, cfg.JobQueue.WorkerConcurrency+poolHeadroom))
 	}
 
 	if cfg.RedisStore.ScanJobTTL <= 0 {

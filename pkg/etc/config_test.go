@@ -2,6 +2,8 @@ package etc
 
 import (
 	"log/slog"
+	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -23,6 +25,13 @@ func setRequired(t *testing.T) (apiKeyFile, encryptionKeyFile string) {
 	t.Helper()
 	apiKeyFile = writeFile(t, testAPIKey+"\n")
 	encryptionKeyFile = writeFile(t, testEncryptionKeyBase64+"\n")
+	// An empty value counts as not set, so the shell of the developer or the CI job
+	// cannot change the defaults that the tests expect.
+	for _, variable := range os.Environ() {
+		if name, _, _ := strings.Cut(variable, "="); strings.HasPrefix(name, "SCANNER_") {
+			t.Setenv(name, "")
+		}
+	}
 	setEnvs(t, envs{
 		"SCANNER_API_AUTH_API_KEY_FILE":     apiKeyFile,
 		"SCANNER_REGISTRY_ALLOWED_URLS":     "https://harbor.example.com",
@@ -131,8 +140,8 @@ func TestGetConfig_OverridesEveryOption(t *testing.T) {
 		"SCANNER_JOB_QUEUE_WORKER_CONCURRENCY": "4",
 
 		"SCANNER_REDIS_URL":                     "redis://harbor-redis:6379",
-		"SCANNER_REDIS_POOL_MAX_ACTIVE":         "3",
-		"SCANNER_REDIS_POOL_MAX_IDLE":           "7",
+		"SCANNER_REDIS_POOL_MAX_ACTIVE":         "10",
+		"SCANNER_REDIS_POOL_MAX_IDLE":           "8",
 		"SCANNER_REDIS_POOL_IDLE_TIMEOUT":       "3m",
 		"SCANNER_REDIS_POOL_CONNECTION_TIMEOUT": "2s",
 		"SCANNER_REDIS_POOL_READ_TIMEOUT":       "4s",
@@ -171,8 +180,8 @@ func TestGetConfig_OverridesEveryOption(t *testing.T) {
 		JobQueue:        JobQueue{Namespace: "job-queue.ns", WorkerConcurrency: 4},
 		RedisPool: RedisPool{
 			URL:               "redis://harbor-redis:6379",
-			MaxActive:         3,
-			MaxIdle:           7,
+			MaxActive:         10,
+			MaxIdle:           8,
 			IdleTimeout:       3 * time.Minute,
 			ConnectionTimeout: 2 * time.Second,
 			ReadTimeout:       4 * time.Second,
@@ -205,6 +214,25 @@ func TestGetConfig_DerivedValues(t *testing.T) {
 			assert.Equal(t, tc.expectedTTL, cfg.RedisStore.ScanJobTTL)
 		})
 	}
+}
+
+// Each worker holds a connection while it waits for a scan.
+func TestGetConfig_PoolFitsTheWorkers(t *testing.T) {
+	for workers, expected := range map[string]int{"1": 5, "5": 9, "20": 24} {
+		setRequired(t)
+		setEnvs(t, envs{"SCANNER_JOB_QUEUE_WORKER_CONCURRENCY": workers})
+		cfg, err := GetConfig()
+		require.NoError(t, err)
+		assert.Equal(t, expected, cfg.RedisPool.MaxActive, workers)
+		assert.Equal(t, expected, cfg.RedisPool.MaxIdle, workers)
+	}
+
+	setRequired(t)
+	setEnvs(t, envs{"SCANNER_JOB_QUEUE_WORKER_CONCURRENCY": "5", "SCANNER_REDIS_POOL_MAX_ACTIVE": "50", "SCANNER_REDIS_POOL_MAX_IDLE": "7"})
+	cfg, err := GetConfig()
+	require.NoError(t, err)
+	assert.Equal(t, 50, cfg.RedisPool.MaxActive)
+	assert.Equal(t, 9, cfg.RedisPool.MaxIdle)
 }
 
 func TestGetConfig_Errors(t *testing.T) {

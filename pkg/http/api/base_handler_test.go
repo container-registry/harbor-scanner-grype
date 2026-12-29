@@ -78,3 +78,11 @@ func TestBaseHandler_WriteJSONError(t *testing.T) {
 	assert.Equal(t, harbor.MimeTypeError.String(), recorder.Header().Get(HeaderContentType))
 	assert.JSONEq(t, `{"error":{"message":"Invalid request"}}`, recorder.Body.String())
 }
+
+// A body that announces its size needs no read to be refused.
+func TestBaseHandler_ReadJSON_ContentLength(t *testing.T) {
+	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader("{{{"))
+	req.ContentLength = MaxRequestBodySize + 1
+	err := new(BaseHandler).ReadJSON(httptest.NewRecorder(), req, new(harbor.ScanResponse))
+	assert.Equal(t, &harbor.Error{HTTPCode: http.StatusRequestEntityTooLarge, Message: "request body exceeds 1048576 bytes"}, err)
+}
