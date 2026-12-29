@@ -85,11 +85,12 @@ func failure(ctx context.Context, tool string, out output, err error, secrets cr
 	if kind, reason := classify(diagnostics); kind != ErrorUnknown {
 		return &ScanError{kind, secrets.redact(reason)}
 	}
-	detail := diagnostics
+	// Before the white space changes, because a password can contain it.
+	detail := secrets.redact(diagnostics)
 	if strings.Contains(detail, "could not determine source") {
 		// The registry answered in a way that none of the known markers covers.
 		slog.Error("Reading the image from the registry failed", slog.String("tool", tool),
-			slog.String("diagnostics", truncate(secrets.redact(strings.Join(strings.Fields(detail), " ")), maxDetail)))
+			slog.String("diagnostics", truncate(strings.Join(strings.Fields(detail), " "), maxDetail)))
 		return &ScanError{ErrorUnknown, "the registry answered in a way that the scan cannot use, see the adapter log"}
 	}
 	if i := strings.LastIndex(detail, " ERROR "); i >= 0 {
@@ -99,7 +100,7 @@ func failure(ctx context.Context, tool string, out output, err error, secrets cr
 	if detail == "" {
 		return withoutDiagnostics(tool, err, readErr)
 	}
-	return &ScanError{ErrorUnknown, fmt.Sprintf("%s failed: %s", tool, truncate(secrets.redact(detail), maxDetail))}
+	return &ScanError{ErrorUnknown, fmt.Sprintf("%s failed: %s", tool, truncate(detail, maxDetail))}
 }
 
 // withoutDiagnostics returns the error for a command that has not written why it

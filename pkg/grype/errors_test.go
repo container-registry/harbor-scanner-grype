@@ -162,6 +162,16 @@ func TestFailure_UnknownRegistryAnswer(t *testing.T) {
 	assert.NotContains(t, logs.String(), "p@ss")
 }
 
+// The white space of the diagnostics changes only after the password is gone.
+func TestFailure_PasswordWithSpaces(t *testing.T) {
+	secrets := credentials{username: "scanner", password: "two  spaces"}
+	for _, stderr := range []string{"[0000] ERROR bad login two  spaces\n", resolveError("odd answer two  spaces")} {
+		logs := captureLogs(t)
+		err := scanError(t, failure(t.Context(), "syft", output{stderr: writeFile(t, stderr)}, errors.New("x"), secrets))
+		assert.NotContains(t, err.UserReason()+logs.String(), "two spaces")
+	}
+}
+
 func TestReadTail(t *testing.T) {
 	tail, err := readTail(writeFile(t, "0123456789"), 4)
 	require.NoError(t, err)
