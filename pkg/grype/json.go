@@ -67,11 +67,14 @@ func decodeArray[T any](d *json.Decoder, handle func(T)) error {
 		return err
 	}
 	for d.More() {
-		var element T
+		var element *T
 		if err := d.Decode(&element); err != nil {
 			return err
 		}
-		handle(element)
+		if element == nil {
+			return errors.New("null instead of an object")
+		}
+		handle(*element)
 	}
 	return expect(d, ']')
 }

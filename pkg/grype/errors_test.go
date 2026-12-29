@@ -150,6 +150,18 @@ func TestFailure_ClassifiedReasonHasNoCredentials(t *testing.T) {
 	assert.NotContains(t, err.UserReason(), "robot")
 }
 
+// An answer that no marker covers has its text in the log and not in Harbor.
+func TestFailure_UnknownRegistryAnswer(t *testing.T) {
+	logs := captureLogs(t)
+	stderr := resolveError("GET unexpected status code 400 Bad Request: malformed HTTP Authorization header p@ss/w0rd")
+	exit1 := exec.Command("/bin/sh", "-c", "exit 1").Run()
+	err := scanError(t, failure(t.Context(), "syft", output{stderr: writeFile(t, stderr)}, exit1, testCredentials))
+	assert.Equal(t, ErrorUnknown, err.Kind)
+	assert.Equal(t, "the registry answered in a way that the scan cannot use, see the adapter log", err.UserReason())
+	assert.Contains(t, logs.String(), "malformed HTTP Authorization header")
+	assert.NotContains(t, logs.String(), "p@ss")
+}
+
 func TestReadTail(t *testing.T) {
 	tail, err := readTail(writeFile(t, "0123456789"), 4)
 	require.NoError(t, err)

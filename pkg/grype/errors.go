@@ -86,6 +86,12 @@ func failure(ctx context.Context, tool string, out output, err error, secrets cr
 		return &ScanError{kind, secrets.redact(reason)}
 	}
 	detail := diagnostics
+	if strings.Contains(detail, "could not determine source") {
+		// The registry answered in a way that none of the known markers covers.
+		slog.Error("Reading the image from the registry failed", slog.String("tool", tool),
+			slog.String("diagnostics", truncate(secrets.redact(strings.Join(strings.Fields(detail), " ")), maxDetail)))
+		return &ScanError{ErrorUnknown, "the registry answered in a way that the scan cannot use, see the adapter log"}
+	}
 	if i := strings.LastIndex(detail, " ERROR "); i >= 0 {
 		detail = detail[i+len(" ERROR "):]
 	}
