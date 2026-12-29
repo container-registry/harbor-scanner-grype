@@ -177,7 +177,7 @@ The user that runs the adapter must be able to read both files, and nobody else 
 | `SCANNER_JOB_QUEUE_REDIS_NAMESPACE` | `harbor.scanner.grype:job-queue` | Prefix of the Redis keys for the scan queue. |
 | `SCANNER_JOB_QUEUE_WORKER_CONCURRENCY` | `1` | Number of scans that one replica runs at the same time. At least 1. |
 | `SCANNER_REDIS_URL` | `redis://localhost:6379` | Redis server or Sentinel group. See [Redis](#redis). |
-| `SCANNER_REDIS_POOL_MAX_ACTIVE` | `5` | Largest number of open connections. Each worker waits for scans on a connection of its own, so the adapter raises this to the worker concurrency plus 4 if it is lower. A `max_active_conns` in the Redis URL wins over this and is not raised. |
+| `SCANNER_REDIS_POOL_MAX_ACTIVE` | `5` | Largest number of open connections. Each worker waits for scans on a connection of its own, so the adapter raises this to the worker concurrency plus 4 if it is lower. A `max_active_conns` in the URL of a single Redis server wins over this and is not raised. |
 | `SCANNER_REDIS_POOL_MAX_IDLE` | `5` | Largest number of idle connections. Raised in the same way, up to the largest number of open connections. |
 | `SCANNER_REDIS_POOL_IDLE_TIMEOUT` | `5m` | Time after which an idle connection is closed. |
 | `SCANNER_REDIS_POOL_CONNECTION_TIMEOUT` | `1s` | Time limit for opening a connection. |
