@@ -189,6 +189,8 @@ func TestReadTail(t *testing.T) {
 		"789":              "789",
 		"0123456789":       "",
 		"first\nsecond\nx": "x",
+		"first\nsecond\n":  "second\n",
+		"\n1234567":        "1234567",
 		"012345 78\n":      "",
 	} {
 		tail, err := readTail(writeFile(t, content), 7)

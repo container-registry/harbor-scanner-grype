@@ -212,11 +212,14 @@ func readTail(path string, limit int64) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	start := max(0, info.Size()-limit)
-	content, err := io.ReadAll(io.NewSectionReader(file, start, limit))
-	text := string(content)
-	if start > 0 {
-		_, text, _ = strings.Cut(text, "\n")
+	start := info.Size() - limit
+	if start <= 0 {
+		content, err := io.ReadAll(io.LimitReader(file, limit))
+		return strings.ToValidUTF8(string(content), ""), err
 	}
+	// One byte more, because a line break in front of the window means that its
+	// first line is complete.
+	content, err := io.ReadAll(io.NewSectionReader(file, start-1, limit+1))
+	_, text, _ := strings.Cut(string(content), "\n")
 	return strings.ToValidUTF8(text, ""), err
 }
