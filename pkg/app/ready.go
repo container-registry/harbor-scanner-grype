@@ -31,7 +31,14 @@ func ready(ctx context.Context, slots []*slot, runner *grype.Runner, maxAge time
 		return fmt.Errorf("%w: it has not looked for a vulnerability database yet", v1.ErrStarting)
 	}
 	builtAt, ok := runner.DatabaseBuiltAt(ctx)
-	return checkDatabaseAge(builtAt, ok, maxAge)
+	if err := checkDatabaseAge(builtAt, ok, maxAge); err != nil {
+		if !ok && runner.DatabaseUpdating() {
+			// The first download takes minutes, and Harbor asks every few seconds.
+			return fmt.Errorf("%w: %w", v1.ErrStarting, err)
+		}
+		return err
+	}
+	return nil
 }
 
 func checkDatabaseAge(builtAt time.Time, ok bool, maxAge time.Duration) error {
