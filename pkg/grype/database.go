@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"os"
+	"os/exec"
 	"regexp"
 	"time"
 )
@@ -15,6 +16,8 @@ const (
 	// runs.
 	databaseTimeout       = 15 * time.Minute
 	databaseRetryInterval = 5 * time.Minute
+	// updateAvailableExitCode is the exit code of db check if a newer database exists.
+	updateAvailableExitCode = 100
 )
 
 // onlyTooOld matches the error of Grype for a database whose only fault is its
@@ -35,6 +38,10 @@ func (r *Runner) DatabaseBuiltAt(context.Context) (time.Time, bool) {
 // DatabaseChecked reports whether UpdateDatabase has looked for a database yet.
 // Until then, DatabaseBuiltAt does not mean that there is none.
 func (r *Runner) DatabaseChecked() bool { return r.databaseChecked.Load() }
+
+// DatabaseUpdating reports whether the adapter is looking for a newer database
+// or downloading one. Without a database, the first download is then the reason.
+func (r *Runner) DatabaseUpdating() bool { return r.databaseUpdating.Load() }
 
 // UpdateDatabase keeps the vulnerability database current until ctx ends. It
 // updates at once and then at each interval. In offline mode it only reads the
@@ -86,6 +93,8 @@ func (r *Runner) refreshDatabase(ctx context.Context) error {
 	var updated bool
 	var duration time.Duration
 	if !r.config.Offline {
+		r.databaseUpdating.Store(true)
+		defer r.databaseUpdating.Store(false)
 		if updated, duration, err = r.update(ctx, w); err != nil {
 			// The database can be damaged since the last look, or gone after an
 			// update that failed.
@@ -161,10 +170,12 @@ func (r *Runner) checkDatabase(ctx context.Context, w *workspace) error {
 
 func (r *Runner) updateAvailable(ctx context.Context, w *workspace) (bool, error) {
 	var check struct{ UpdateAvailable *bool }
-	// The exit code is 100 if there is an update.
-	_, err := r.queryDatabase(ctx, w, "check", &check)
+	runErr, err := r.queryDatabase(ctx, w, "check", &check)
 	if err != nil {
 		return false, err
+	}
+	if runErr != nil {
+		return false, runErr
 	}
 	if check.UpdateAvailable == nil {
 		return false, incompleteReport("grype", errors.New("no updateAvailable"))
@@ -210,6 +221,10 @@ func (r *Runner) runDatabaseCommand(ctx context.Context, w *workspace, action st
 		args:   append([]string{"db", action}, args...),
 		env:    r.databaseEnviron(),
 	})
+	// The exit code of a check is 100 if there is an update. That is an answer.
+	if exitErr, ok := errors.AsType[*exec.ExitError](err); ok && action == "check" && exitErr.ExitCode() == updateAvailableExitCode {
+		return out, nil
+	}
 	if err != nil {
 		return out, downloadFailure(failure(ctx, "grype", out, err, credentials{}))
 	}

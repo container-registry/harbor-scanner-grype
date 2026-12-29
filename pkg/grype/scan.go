@@ -33,7 +33,9 @@ func (r *Runner) Scan(ctx context.Context, request harbor.ScanRequest) (Reports,
 	}
 
 	// The time of a database update does not count as scan time.
-	r.databaseLock.RLock()
+	if err := r.rLockDatabase(ctx); err != nil {
+		return Reports{}, err
+	}
 	defer r.databaseLock.RUnlock()
 	ctx, cancel := context.WithTimeout(ctx, r.config.Timeout)
 	defer cancel()
@@ -55,6 +57,34 @@ func (r *Runner) Scan(ctx context.Context, request harbor.ScanRequest) (Reports,
 	}
 	slog.Info("Scan finished", slog.String("image", image.ref), slog.Duration("duration", time.Since(started)))
 	return reports, nil
+}
+
+// databasePollInterval is how often a scan looks at a database update that
+// holds the lock.
+const databasePollInterval = 50 * time.Millisecond
+
+// rLockDatabase waits for the end of a database update, or for the end of ctx.
+// It starts no goroutine, so canceled scans leave nothing behind. It returns
+// with the lock only if ctx is still alive.
+func (r *Runner) rLockDatabase(ctx context.Context) error {
+	ticker := time.NewTicker(databasePollInterval)
+	defer ticker.Stop()
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if r.databaseLock.TryRLock() {
+			if err := ctx.Err(); err != nil {
+				r.databaseLock.RUnlock()
+				return err
+			}
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+		case <-ticker.C:
+		}
+	}
 }
 
 func (r *Runner) scan(ctx context.Context, w *workspace, image target, request harbor.ScanRequest) (Reports, error) {
