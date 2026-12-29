@@ -296,13 +296,15 @@ jobs:
           load: true
           tags: ci-smoke:latest
 
-      # Deliberately does not depend on what the demo program prints, only
-      # that the image runs and does not run as root.
+      # The adapter stops with an error when it has no settings, so this only
+      # asks for the versions: all three programs start, and not as root.
       - name: The image must run, and must not run as root
         if: steps.detect.outputs.docker == 'true'
         run: |
           set -euo pipefail
-          docker run --rm ci-smoke:latest >/dev/null
+          docker run --rm ci-smoke:latest -version
+          docker run --rm --entrypoint grype ci-smoke:latest version
+          docker run --rm --entrypoint syft ci-smoke:latest version
           user=$(docker inspect --format '{{.Config.User}}' ci-smoke:latest)
           echo "image user: '${user}'"
           case "$user" in
