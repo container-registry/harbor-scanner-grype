@@ -98,6 +98,7 @@ func TestNewClient_InvalidURL(t *testing.T) {
 		"redis+sentinel://one:26379/main/X":          `invalid redis sentinel URL: invalid database number: "X"`,
 		"redis+sentinel:///main":                     "invalid redis sentinel URL: empty sentinel host",
 		"redis+sentinel://one:26379,,two:26379/main": "invalid redis sentinel URL: empty sentinel host",
+		"redis+sentinel://one:26379,:26379/main":     "invalid redis sentinel URL: empty sentinel host",
 		"redis+sentinel://one:26379/main/-1":         `invalid redis sentinel URL: invalid database number: "-1"`,
 	} {
 		_, err := NewClient(etc.RedisPool{URL: etc.Secret(rawURL)})

@@ -114,7 +114,8 @@ func parseSentinelURL(configURL *url.URL) (*redis.FailoverOptions, error) {
 	}
 
 	hosts := strings.Split(configURL.Host, ",")
-	if slices.Contains(hosts, "") {
+	// The port may be missing, but not the name in front of it.
+	if slices.ContainsFunc(hosts, func(host string) bool { return host == "" || host[0] == ':' }) {
 		return nil, errors.New("empty sentinel host")
 	}
 	options := &redis.FailoverOptions{
