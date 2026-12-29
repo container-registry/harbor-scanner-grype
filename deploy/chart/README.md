@@ -13,7 +13,7 @@ in its release notes.
 ```sh
 helm install harbor-scanner-grype \
   oci://CHART_REPOSITORY/harbor-scanner-grype \
-  --version 0.0.0 \
+  --version 0.1.0 \
   --values my-values.yaml
 ```
 <!-- x-release-please-end -->
@@ -162,7 +162,7 @@ that was signed.
 
 <!-- x-release-please-start-version -->
 ```sh
-cosign verify CHART_REPOSITORY/harbor-scanner-grype:0.0.0 \
+cosign verify CHART_REPOSITORY/harbor-scanner-grype:0.1.0 \
   --certificate-identity-regexp '^https://github\.com/OWNER/REPO/\.github/workflows/publish-chart\.yml@' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```

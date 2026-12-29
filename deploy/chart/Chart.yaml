@@ -6,7 +6,7 @@ apiVersion: v2
 name: harbor-scanner-grype
 description: Harbor scanner adapter for Grype (preview).
 type: application
-version: 0.0.0
+version: 0.1.0
 # appVersion tracks the application release; the app release-please line
 # rewrites this line, the chart release-please line rewrites `version` above.
 appVersion: "v0.0.0" # x-release-please-version
