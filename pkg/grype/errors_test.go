@@ -140,6 +140,16 @@ func TestFailure_NoCredentials(t *testing.T) {
 		"https://[redacted]@proxy:3128/x https://s3.example.com/blob?[redacted] core:443/a/b@sha256:11")
 }
 
+// The reason of a known class can carry a part of the diagnostics.
+func TestFailure_ClassifiedReasonHasNoCredentials(t *testing.T) {
+	stderr := "[0000] ERROR failed to load vulnerability db: fetching https://robot$scan:p%40ss%2Fw0rd@db.example.com/listing.json: p@ss/w0rd\n"
+	err := scanError(t, failure(t.Context(), "grype", output{stderr: writeFile(t, stderr)}, errors.New("x"), testCredentials))
+	assert.Equal(t, ErrorDatabase, err.Kind)
+	assert.NotContains(t, err.UserReason(), "p@ss")
+	assert.NotContains(t, err.UserReason(), "p%40ss")
+	assert.NotContains(t, err.UserReason(), "robot")
+}
+
 func TestReadTail(t *testing.T) {
 	tail, err := readTail(writeFile(t, "0123456789"), 4)
 	require.NoError(t, err)
